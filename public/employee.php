@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Entry point: chi tiết một nhân viên theo ?code=. */
 
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/EmployeeRepository.php';
 
 $code = trim((string) ($_GET['code'] ?? ''));

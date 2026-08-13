@@ -12,7 +12,7 @@ không phải đọc lại toàn bộ code, và để dựng lại được trê
 | Kết nối CSDL | `db()` — PDO singleton, DSN `sqlsrv`, `Encrypt=1;TrustServerCertificate=1`, `ERRMODE_EXCEPTION`, `FETCH_ASSOC` | `app/Support/Database.php` |
 | Helper dùng chung | `view()` · `renderToString()` · `e()` escape HTML · `qs()` dựng query string · `d()` định dạng `dd/mm/yyyy` · `detailRow()` · `currentPage()` · `sortLink()` | `app/Helpers/functions.php` |
 | Layout | Sidebar + topbar + content; menu 3 mục tự đánh dấu active theo `basename($_SERVER['SCRIPT_NAME'])` | `app/Views/layouts/header.php`, `footer.php` |
-| CSS / JS | Không preprocessor, không build step | `assets/style.css`, `assets/employees.js` |
+| CSS / JS | Không preprocessor, không build step | `public/assets/style.css`, `public/assets/employees.js` |
 | Encoding | `mb_internal_encoding('UTF-8')` + `<meta charset="utf-8">` + `htmlspecialchars(..., 'UTF-8')` — bắt buộc vì dữ liệu có dấu tiếng Việt | `bootstrap.php`, `app/Views/layouts/header.php` |
 | Git | `.gitignore`: `config/config.local.php`, `config.local.php`, `*.log`, `.DS_Store` | `.gitignore` |
 
@@ -64,16 +64,27 @@ trong `app/Repositories/EmployeeRepository.php`):
 
 1. Cài Laragon (hoặc PHP 8 + web server bất kỳ), bật extension **`pdo_sqlsrv`**
    (không có extension này thì `db()` ném exception ngay ở request đầu tiên).
-2. Copy thư mục dự án vào document root.
-3. Tạo `config.local.php` trả về mảng ghi đè phần `db` — **không sửa trực tiếp `config.php`**:
+2. Copy thư mục dự án vào `C:\laragon\www\HRM_AU`.
+3. Tạo `config/config.local.php` trả về mảng ghi đè phần `db` —
+   **`config/config.php` để trống credential, không sửa trực tiếp**:
    ```php
-   <?php return ['db' => ['host' => '...', 'database' => '...', 'username' => '...', 'password' => '...']];
+   <?php return ['db' => ['username' => '...', 'password' => '...']];
    ```
-4. Mở `index.php`. Nếu 4 thẻ số liệu hiện số → kết nối OK.
+4. Chạy web server. **Document root phải là `public/`**, không phải gốc dự án.
+
+   | Cách | Lệnh / thao tác |
+   |---|---|
+   | **PHP dev server** (cách đang dùng hằng ngày) | `php -S 127.0.0.1:8765 -t c:/laragon/www/HRM_AU/public` → mở `http://127.0.0.1:8765/` |
+   | Apache của Laragon | Bật Apache rồi **Laragon → Reload**. Laragon tự thấy `public/` và sinh vhost `auto.HRM_AU.test.conf` trỏ vào `.../HRM_AU/public` (giống dự án `HRM` bên cạnh) → mở `http://hrm_au.test/` |
+
+5. Nếu 4 thẻ số liệu ở trang chủ hiện số → kết nối OK.
+
+> ⚠️ Quên `/public` ở `-t` sẽ ra lỗi 404 cho mọi trang — entry point không còn ở gốc dự án.
 
 ## 0.5 Nợ còn lại từ Phase 0
 
-- Credential `sa` vẫn nằm trong `config.php` đã commit — xem blocker **B1** ở
+- Credential đã được đưa ra khỏi `config/config.php` (chuyển sang `config/config.local.php`),
+  **nhưng mật khẩu `sa` cũ vẫn nằm trong lịch sử git** — xem blocker **B1** ở
   [00-context-memory.md](00-context-memory.md).
 - Chưa có tài liệu schema đầy đủ (kiểu dữ liệu, index, ràng buộc) — danh sách cột ở trên là
   **suy ra từ truy vấn**, chưa đối chiếu với `INFORMATION_SCHEMA`.

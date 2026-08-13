@@ -6,8 +6,11 @@ $current   = basename($_SERVER['SCRIPT_NAME'], '.php');
 
 $menu = [
     'index'     => ['label' => 'Tổng quan',       'icon' => '▦'],
-    'employees' => ['label' => 'Danh sách nhân viên', 'icon' => '👥'],
-    'sync-logs' => ['label' => 'Log đồng bộ',     'icon' => '🔄'],
+    'employees'  => ['label' => 'Danh sách nhân viên', 'icon' => '👥'],
+    'attendance' => ['label' => 'Chấm công',       'icon' => '🕒'],
+    'timesheet'  => ['label' => 'Bảng công tháng', 'icon' => '📅'],
+    'daily-grid' => ['label' => 'Bảng công theo ngày', 'icon' => '📋'],
+    'sync-logs'  => ['label' => 'Log đồng bộ',     'icon' => '🔄'],
 ];
 ?>
 <!doctype html>
@@ -19,19 +22,26 @@ $menu = [
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body<?= $bodyClass ? ' class="' . e($bodyClass) . '"' : '' ?>>
+<script>
+/* Đọc trạng thái thu gọn menu trước khi vẽ trang, tránh nháy sidebar rộng rồi mới co lại. */
+if (localStorage.getItem('sidebarCollapsed') === '1') {
+    document.documentElement.classList.add('sidebar-collapsed');
+}
+</script>
 
 <div class="layout">
     <aside class="sidebar">
         <div class="brand">
             <span class="brand-mark">BP</span>
             <span class="brand-text"><?= e($GLOBALS['config']['app']['name']) ?></span>
+            <button type="button" class="sidebar-toggle" id="sidebarToggle" title="Thu gọn menu" aria-label="Thu gọn menu">‹</button>
         </div>
 
         <nav class="nav">
             <?php foreach ($menu as $file => $item): ?>
-                <a class="nav-item<?= $current === $file ? ' is-active' : '' ?>" href="<?= $file ?>.php">
+                <a class="nav-item<?= $current === $file ? ' is-active' : '' ?>" href="<?= $file ?>.php" title="<?= e($item['label']) ?>">
                     <span class="nav-icon"><?= $item['icon'] ?></span>
-                    <span><?= e($item['label']) ?></span>
+                    <span class="nav-label"><?= e($item['label']) ?></span>
                 </a>
             <?php endforeach; ?>
         </nav>

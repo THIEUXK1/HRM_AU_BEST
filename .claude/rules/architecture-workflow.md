@@ -2,13 +2,13 @@
 
 ## 1. Kiến trúc tổng thể
 
-Ứng dụng là **PHP thuần, kiểu "page-based"** — mỗi file `.php` ở gốc là một trang/endpoint.
-Không MVC framework, không router, không container. Nhưng **vẫn phân lớp nghiêm ngặt** bằng
-quy ước thư mục — vai trò các lớp tương đương MVC:
+Ứng dụng là **PHP thuần, kiểu "page-based"** — mỗi file `.php` trong `public/` là một
+trang/endpoint. Không MVC framework, không router, không container. Nhưng **vẫn phân lớp
+nghiêm ngặt** bằng quy ước thư mục — vai trò các lớp tương đương MVC:
 
 | Lớp (vai trò MVC) | Vị trí trong repo | Được phép làm | TUYỆT ĐỐI KHÔNG |
 |---|---|---|---|
-| **Entry / Controller** | `*.php` ở gốc | Nhận `$_GET`/`$_POST`, gọi lớp dưới, gọi `view()` | Viết SQL · in HTML |
+| **Entry / Controller** | `public/*.php` | Nhận `$_GET`/`$_POST`, gọi lớp dưới, gọi `view()` | Viết SQL · in HTML |
 | **Service** | `app/Services/*Service.php` | Chuẩn hoá tham số, điều phối repository, trả mảng state | `echo` · in HTML |
 | **Repository / Model** | `app/Repositories/*Repository.php` | **Toàn bộ SQL** | `echo` bất cứ thứ gì · đọc `$_GET` |
 | **View / Component** | `app/Views/**` | In HTML từ biến có sẵn trong scope | Gọi DB · sửa state · đọc `$_GET` |
@@ -16,33 +16,49 @@ quy ước thư mục — vai trò các lớp tương đương MVC:
 | **Hạ tầng** | `app/Support/Database.php` | Kết nối PDO | Truy vấn nghiệp vụ |
 | **Cấu hình** | `config/config.php` | Hằng số cấu hình | Bất kỳ logic nào |
 | **Khởi tạo** | `bootstrap.php` | Nạp config + hạ tầng + helper, định nghĩa hằng đường dẫn | Logic nghiệp vụ · in HTML |
-| **Asset** | `assets/` | CSS, JS, ảnh tĩnh | Nhúng biến PHP |
+| **Asset** | `public/assets/` | CSS, JS, ảnh tĩnh | Nhúng biến PHP |
+| **Migration** | `database/` | Script SQL thay đổi schema | — |
 
 **Luồng phụ thuộc một chiều:** Entry → Service → Repository → `db()`.
 View chỉ đọc biến. **Không lớp nào được gọi ngược lên lớp trên.**
 
 ### Cây thư mục thực tế
 
+**Chỉ `public/` lộ ra web.** Toàn bộ code, cấu hình và migration nằm ngoài document root —
+người ngoài không gọi thẳng vào được, kể cả khi PHP ngừng thực thi.
+
 ```
+public/                     ← DOCUMENT ROOT (Laragon tự trỏ vào đây)
+ ├─ index.php               ┐
+ ├─ employees.php           │
+ ├─ employees_data.php      │
+ ├─ employee.php            ├─ Entry point (controller mỏng, ~15 dòng mỗi file)
+ ├─ sync-logs.php           │
+ ├─ attendance.php          │
+ ├─ attendance_data.php     │
+ ├─ timesheet.php           │
+ ├─ timesheet_data.php      ┘
+ └─ assets/                 style.css · list-view.js · employees.js
+
 bootstrap.php               nạp config + Support + Helpers; định nghĩa BASE_PATH/APP_PATH/VIEW_PATH
-index.php                   ┐
-employees.php               │
-employees_data.php          ├─ Entry point (controller mỏng, ~15 dòng mỗi file)
-employee.php                │
-sync-logs.php               ┘
-config/config.php           cấu hình; ghi đè bằng config/config.local.php (đã gitignore)
+config/config.php           cấu hình; credential thật ở config/config.local.php (đã gitignore)
+database/                   script SQL thay đổi schema
 app/
- ├─ Repositories/EmployeeRepository.php     mọi SQL
- ├─ Services/EmployeesQueryService.php      gom state lọc/phân trang
+ ├─ Repositories/           EmployeeRepository.php · AttendanceRepository.php   — mọi SQL
+ ├─ Services/               EmployeesQueryService.php · AttendanceQueryService.php
  ├─ Views/
- │   ├─ layouts/header.php · footer.php     khung chung
- │   ├─ dashboard/index.php
- │   ├─ employees/index.php · panel.php · show.php
- │   └─ sync/index.php
- ├─ Helpers/functions.php                   view() renderToString() e() qs() d() detailRow() sortLink() currentPage()
- └─ Support/Database.php                    db()
-assets/style.css · employees.js
+ │   ├─ layouts/            header.php · footer.php
+ │   ├─ dashboard/          index.php
+ │   ├─ employees/          index.php · panel.php · show.php
+ │   ├─ attendance/         index.php · panel.php
+ │   ├─ timesheet/          index.php · panel.php
+ │   └─ sync/               index.php
+ ├─ Helpers/functions.php   view() renderToString() e() qs() d() detailRow() sortLink() currentPage()
+ └─ Support/Database.php    db()
 ```
+
+Entry point nạp khung bằng `require dirname(__DIR__) . '/bootstrap.php';` — **luôn dùng
+`dirname(__DIR__)`**, vì entry nằm sâu hơn gốc dự án một cấp.
 
 ### Hợp đồng của tầng View
 
@@ -50,7 +66,7 @@ assets/style.css · employees.js
   biến chỉ sống trong phạm vi hàm, không rò ra scope của entry.
 - Cần HTML dưới dạng chuỗi (endpoint JSON) → `renderToString('thư-mục/tên', $data)`.
 - **Không nhúng biến PHP vào JavaScript.** Truyền qua `data-*` attribute rồi để file JS tĩnh
-  trong `assets/` đọc bằng `dataset` — xem `app/Views/employees/index.php` ↔ `assets/employees.js`.
+  trong `public/assets/` đọc bằng `dataset` — xem `app/Views/employees/index.php` ↔ `public/assets/employees.js`.
 - Nạp JS riêng cho trang: `view('layouts/footer', ['scripts' => ['tên.js']])`.
 
 ## 1b. Quy tắc phân bổ file — BẮT BUỘC
@@ -64,7 +80,7 @@ assets/style.css · employees.js
 | Đọc `$_GET`/`$_COOKIE` trong repository hoặc view | Đọc ở entry, truyền xuống qua tham số / mảng state |
 | Nhồi logic lọc, tính toán nghiệp vụ vào view | Đưa lên `app/Services/<Tên>Service.php` |
 | Định nghĩa hàm tiện ích ngay trong entry hoặc view | Đưa vào `app/Helpers/functions.php` |
-| Viết `<style>` hoặc `<script>` logic dài trong view | CSS → `assets/style.css`; JS → `assets/<tên>.js` |
+| Viết `<style>` hoặc `<script>` logic dài trong view | CSS → `public/assets/style.css`; JS → `public/assets/<tên>.js` |
 | Nhúng `<?= $bienPhp ?>` vào giữa JavaScript | Truyền qua `data-*` attribute, JS đọc bằng `dataset` |
 
 ### 1b.2 Tạo file mới ở đâu
@@ -73,8 +89,8 @@ Trả lời câu hỏi "file này làm gì?" rồi tra bảng — **không tạo
 
 | File này làm gì? | Đặt ở | Đặt tên |
 |---|---|---|
-| Là một trang người dùng mở bằng URL | gốc dự án | `kebab-case.php` |
-| Là endpoint API trả JSON cho AJAX | gốc dự án | `<tên-trang>_data.php` |
+| Là một trang người dùng mở bằng URL | `public/` | `kebab-case.php` |
+| Là endpoint API trả JSON cho AJAX | `public/` | `<tên-trang>_data.php` |
 | Chứa SQL của một nhóm nghiệp vụ | `app/Repositories/` | `<Domain>Repository.php` |
 | Gom state / điều phối cho một trang | `app/Services/` | `<Tên>Service.php` |
 | Là view chính của một trang | `app/Views/<domain>/` | `index.php`, `show.php` |
@@ -82,9 +98,9 @@ Trả lời câu hỏi "file này làm gì?" rồi tra bảng — **không tạo
 | Là mảnh layout dùng chung mọi trang | `app/Views/layouts/` | `header.php`, `footer.php`… |
 | Là hàm tiện ích dùng chung toàn app | `app/Helpers/functions.php` | — (thêm hàm, không tạo file mới) |
 | Là hạ tầng kỹ thuật (kết nối, log, cache) | `app/Support/` | `<Tên>.php` (PascalCase) |
-| Là CSS / JS / ảnh | `assets/` | `kebab-case.css`, `kebab-case.js` |
+| Là CSS / JS / ảnh | `public/assets/` | `kebab-case.css`, `kebab-case.js` |
 | Là cấu hình | `config/` | `config.php` |
-| Là script SQL thay đổi schema | `db/migrations/` | `YYYYMMDD_HHmm_<mô-tả>.sql` |
+| Là script SQL thay đổi schema | `database/` | `YYYY-MM-DD_<mô-tả>.sql` |
 | Là tài liệu kế hoạch / quy tắc | `.claude/plans/` hoặc `.claude/rules/` | `kebab-case.md` |
 
 **Nếu không có ô nào khớp** → dừng lại, hỏi `system-architect` trước khi tạo. Việc phát sinh
@@ -107,7 +123,7 @@ declare(strict_types=1);
 
 /** Entry point: <mô tả trang>. */
 
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/XxxRepository.php';
 
 try {
@@ -150,12 +166,15 @@ Khi làm trang danh sách mới, tách 4 mảnh — **đừng viết lặp giữ
 app/Services/<Tên>Service.php     → hàm resolve...() trả mảng state (compact)
 app/Views/<domain>/panel.php      → fragment HTML, chỉ đọc biến trong scope
 app/Views/<domain>/index.php      → vỏ #<domain>-panel + data-* trạng thái ban đầu
-<tên>_data.php                    → renderToString('<domain>/panel', $data) + json_encode
-assets/<tên>.js                   → điều khiển AJAX, đọc trạng thái từ dataset
+public/<tên>_data.php             → renderToString('<domain>/panel', $data) + json_encode
+public/assets/<tên>.js            → điều khiển AJAX, đọc trạng thái từ dataset
 ```
 
+Trang danh sách mới nên dùng lại `public/assets/list-view.js` (điều khiển AJAX dùng chung, cấu hình
+qua `data-list-view` / `data-endpoint` / `data-page`) thay vì viết file JS riêng.
+
 Xem mẫu đang chạy: `EmployeesQueryService.php` / `Views/employees/{index,panel}.php` /
-`employees_data.php` / `assets/employees.js`.
+`employees_data.php` / `public/assets/employees.js`.
 
 ### 2.4 Không mở rộng stack
 

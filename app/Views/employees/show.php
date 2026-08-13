@@ -36,6 +36,7 @@ declare(strict_types=1);
             detailRow('Chuyền',          $emp['workline']);
             detailRow('Mã ca',           $emp['shift_code']);
             detailRow('Số thẻ',          $emp['card_no']);
+            detailRow('ZKTime USERID',   $emp['zk_userid'] !== null ? (string) $emp['zk_userid'] : null);
             detailRow('Ngày vào làm',    d($emp['hire_date']));
             detailRow('Ngày nghỉ việc',  $emp['termination_date'] ? d($emp['termination_date']) : null);
             detailRow('Đồng bộ lần đầu', $emp['first_synced_at']);

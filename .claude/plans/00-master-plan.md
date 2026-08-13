@@ -24,35 +24,38 @@ sang CSDL `HRM_AU2` (SQL Server tại `10.0.60.33`).
 | Quản lý gói | **Không có** — không `composer.json`, không `package.json` | Zero dependency, cố ý |
 | CSDL | Microsoft SQL Server, DB `HRM_AU2` | Truy cập qua PDO driver `sqlsrv` |
 | Máy chủ web | Laragon (Windows) | Không có Docker/CI |
-| Frontend | HTML + CSS thuần (`assets/style.css`) + JS thuần, **không build step** | Không framework JS |
+| Frontend | HTML + CSS thuần (`public/assets/style.css`) + JS thuần, **không build step** | Không framework JS |
 | Kiểm thử | **Chưa có** | Xem mục 4 |
 
 ## 3. Cấu trúc mã nguồn hiện tại
 
 Phân lớp theo thư mục (chi tiết & quy tắc: [`rules/architecture-workflow.md`](../rules/architecture-workflow.md) mục 1):
 
+**Chỉ `public/` nằm trong document root.** Code, cấu hình, migration đều ở ngoài.
+
 ```
+public/                                DOCUMENT ROOT — Laragon tự trỏ vào đây
+ ├─ index.php                          Entry: dashboard
+ ├─ employees.php / employees_data.php Entry: danh sách nhân viên + API JSON
+ ├─ employee.php                       Entry: chi tiết 1 nhân viên
+ ├─ attendance.php / attendance_data.php   Entry: chấm công + API JSON
+ ├─ timesheet.php / timesheet_data.php     Entry: bảng công tháng + API JSON
+ ├─ sync-logs.php                      Entry: 50 lần chạy job gần nhất
+ └─ assets/                            style.css · list-view.js · employees.js
+
 bootstrap.php                          nạp config + Support + Helpers, định nghĩa hằng đường dẫn
-config/config.php                      DB, app, vn_ltd_ids; ghi đè bằng config/config.local.php
+config/config.php                      DB, app, vn_ltd_ids; credential thật ở config/config.local.php
+database/                              script SQL thay đổi schema
 
-index.php                              Entry: dashboard
-employees.php                          Entry: danh sách (render khung)
-employees_data.php                     Entry: API JSON trả HTML fragment
-employee.php                           Entry: chi tiết 1 nhân viên
-sync-logs.php                          Entry: 50 lần chạy job gần nhất
-
-app/Repositories/EmployeeRepository.php   mọi truy vấn SQL (hàm thuần, prepared statement)
-app/Services/EmployeesQueryService.php    gom state lọc/phân trang từ $_GET + cookie
-app/Views/layouts/header.php|footer.php   khung layout + sidebar
-app/Views/dashboard/index.php             4 thẻ số liệu + bảng pháp nhân VN + lần sync gần nhất
-app/Views/employees/index.php             vỏ #employees-panel + data-* trạng thái ban đầu
-app/Views/employees/panel.php             fragment: form lọc + bảng + pager
-app/Views/employees/show.php              chi tiết nhân viên
-app/Views/sync/index.php                  bảng log đồng bộ
-app/Helpers/functions.php                 view() renderToString() e() qs() d() detailRow() sortLink()
-app/Support/Database.php                  db() — PDO singleton
-
-assets/style.css · assets/employees.js
+app/Repositories/                      EmployeeRepository · AttendanceRepository — mọi SQL
+app/Services/                          EmployeesQueryService · AttendanceQueryService
+app/Views/layouts/                     header.php · footer.php — khung + sidebar
+app/Views/dashboard/                   4 thẻ số liệu + bảng pháp nhân VN + lần sync gần nhất
+app/Views/employees/                   index.php (vỏ + data-*) · panel.php (fragment) · show.php
+app/Views/attendance/ · timesheet/     index.php · panel.php
+app/Views/sync/                        bảng log đồng bộ
+app/Helpers/functions.php              view() renderToString() e() qs() d() detailRow() sortLink()
+app/Support/Database.php               db() — PDO singleton
 ```
 
 **Bảng dữ liệu:** `dbo.hrms_employees`, `dbo.hrms_employee_sync_logs`.

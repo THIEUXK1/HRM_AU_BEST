@@ -86,11 +86,12 @@ declare(strict_types=1);
 <div class="table-wrap table-fixed">
     <table id="employee-table">
         <colgroup>
-            <col style="width:9%">
-            <col style="width:20%">
-            <col style="width:7%">
-            <col style="width:19%">
-            <col style="width:19%">
+            <col style="width:8%">
+            <col style="width:18%">
+            <col style="width:6%">
+            <col style="width:17%">
+            <col style="width:17%">
+            <col style="width:8%">
             <col style="width:9%">
             <col style="width:10%">
             <col style="width:7%">
@@ -103,13 +104,14 @@ declare(strict_types=1);
                 <th><?= sortLink('dept_name', 'Phòng ban', $filters) ?></th>
                 <th><?= sortLink('job_name', 'Chức vụ', $filters) ?></th>
                 <th><?= sortLink('hire_date', 'Ngày vào', $filters) ?></th>
+                <th><?= sortLink('zk_userid', 'ZK USERID', $filters) ?></th>
                 <th>Trạng thái</th>
                 <th></th>
             </tr>
         </thead>
         <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="8" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            <tr><td colspan="9" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
         <?php else: ?>
             <?php foreach ($rows as $r): ?>
             <tr data-row>
@@ -119,6 +121,7 @@ declare(strict_types=1);
                 <td class="wrap" title="<?= e($r['dept_name']) ?>"><?= e($r['dept_name']) ?: '—' ?></td>
                 <td class="wrap" title="<?= e($r['job_name']) ?>"><?= e($r['job_name']) ?: '—' ?></td>
                 <td><?= d($r['hire_date']) ?></td>
+                <td class="code"><?= $r['zk_userid'] !== null ? (int) $r['zk_userid'] : '<span style="color:#9ca3af">—</span>' ?></td>
                 <td>
                     <span class="badge <?= $r['is_active'] ? 'badge-on' : 'badge-off' ?>">
                         <?= $r['is_active'] ? 'Đang làm' : 'Đã nghỉ' ?>

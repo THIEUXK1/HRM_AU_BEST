@@ -7,6 +7,7 @@
     </main>
 </div>
 
+<script src="assets/layout.js"></script>
 <?php foreach (($scripts ?? []) as $script): ?>
 <script src="assets/<?= e($script) ?>"></script>
 <?php endforeach; ?>

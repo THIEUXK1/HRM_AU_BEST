@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Entry point: trang tổng quan. Chỉ điều phối — không SQL, không HTML. */
 
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/EmployeeRepository.php';
 
 try {

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Entry point: lịch sử các lần chạy job đồng bộ. */
 
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/EmployeeRepository.php';
 
 try {

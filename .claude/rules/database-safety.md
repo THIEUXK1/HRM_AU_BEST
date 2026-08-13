@@ -35,13 +35,13 @@ Nếu một yêu cầu buộc ứng dụng phải **ghi** vào CSDL (vd. thêm g
 
 ## 4. Quy trình Migration thủ công
 
-Chưa có thư mục migration. Khi cần thay đổi schema, tạo `db/migrations/` và theo quy trình sau.
+Chưa có thư mục migration. Khi cần thay đổi schema, tạo `database/` và theo quy trình sau.
 
 ### 4.1 Đặt tên file
 
 ```
-db/migrations/YYYYMMDD_HHmm_<mô-tả-ngắn>.sql
-db/migrations/YYYYMMDD_HHmm_<mô-tả-ngắn>.rollback.sql
+database/YYYY-MM-DD_<mô-tả-ngắn>.sql
+database/YYYY-MM-DD_<mô-tả-ngắn>.rollback.sql
 ```
 
 Ví dụ: `20260814_0930_add_index_dept_code.sql` + `.rollback.sql` đi kèm.

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Endpoint JSON cho employees.php: trả HTML bên trong #employees-panel theo bộ lọc trên $_GET. */
 
-require __DIR__ . '/bootstrap.php';
+require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/EmployeeRepository.php';
 require APP_PATH . '/Services/EmployeesQueryService.php';
 

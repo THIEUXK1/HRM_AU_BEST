@@ -26,7 +26,7 @@
 
 | # | Blocker | Ảnh hưởng | Cần ai quyết |
 |---|---|---|---|
-| B1 | Tài khoản `sa` + mật khẩu nằm trong `config.php` đã commit lên git | Lộ credential toàn quyền SQL Server | Chủ dự án — cần xin tài khoản DB **chỉ đọc** riêng cho app, rồi chuyển credential sang `config.local.php` (đã gitignore) |
+| B1 | Mật khẩu `sa` **vẫn nằm trong lịch sử git** (commit `a9aed19`). Đã dọn khỏi `config/config.php` (chuyển sang `config/config.local.php`, đã gitignore) nhưng xoá file không xoá được lịch sử | Lộ credential toàn quyền SQL Server nếu repo được push đi đâu đó | Chủ dự án — **đổi mật khẩu `sa`**, và xin tài khoản DB **chỉ đọc** riêng cho app |
 | B2 | Chưa có cơ chế xác thực người dùng | Chặn Phase 3 (xuất dữ liệu) | Chủ dự án — chọn hướng: AD/LDAP nội bộ hay bảng user riêng |
 | B3 | Không có DB staging | Mọi thao tác dev chạy trên `10.0.60.33/HRM_AU2` thật | Chủ dự án / IT hạ tầng |
 
@@ -36,6 +36,7 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-13 | **Chuyển toàn bộ entry point + `assets/` vào `public/`**, đặt `public/` làm document root | 9 file `.php` nằm trần ở gốc dự án gây rối mắt; đồng thời `app/`, `config/`, `database/` đang lộ ra web | URL đổi sang `hrm_au.test/…` — Laragon tự sinh vhost khi thấy `public/` (dự án `HRM` bên cạnh đã vậy). Entry point đổi sang `require dirname(__DIR__) . '/bootstrap.php'`. **Cần bấm Laragon → Reload một lần** |
 | 2026-08-13 | **Tái cấu trúc sang phân lớp `app/`** (Repositories / Services / Views / Helpers / Support) + `config/` + `bootstrap.php`; xoá `src/` và `includes/` | Code UI và business logic bị trộn lẫn: SQL và view lẫn trong `src/`, hàm `row()` khai báo giữa `employee.php`, khối `<script>` 160 dòng nhúng biến PHP nằm trong `employees.php` | **Giữ nguyên URL** (entry point vẫn ở root, không cần đổi docroot Laragon). Thêm helper `view()`/`renderToString()`. JS tách ra `assets/employees.js`, nhận trạng thái qua `data-*`. Đã lint sạch + smoke test 5 trang với dữ liệu thật |
 | 2026-08-13 | Không nhúng biến PHP vào JavaScript | JS nhúng PHP thì không cache được, không tách file được, và trộn hai tầng | Trạng thái đầu vào truyền qua `data-*` attribute, JS đọc bằng `dataset` |
 | 2026-08-13 | Tầng view dùng **100% JS qua AJAX**, không full page reload | Reload gây nháy màn hình, mất vị trí cuộn, mất focus khi đang gõ tìm kiếm | Phải tách `employees_query.php` (state) + `employees_panel.php` (fragment) để `employees.php` và `employees_data.php` dùng chung |

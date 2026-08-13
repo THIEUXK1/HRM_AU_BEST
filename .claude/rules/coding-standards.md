@@ -41,9 +41,9 @@ Chi tiết đầy đủ ở [`architecture-workflow.md`](architecture-workflow.m
 | HTML layout dùng chung | `app/Views/layouts/` |
 | Hàm tiện ích dùng chung | `app/Helpers/functions.php` |
 | Hạ tầng (kết nối DB…) | `app/Support/` |
-| CSS / JS | `assets/` |
+| CSS / JS | `public/assets/` |
 | Cấu hình | `config/config.php` |
-| Trang & endpoint (controller mỏng) | gốc dự án |
+| Trang & endpoint (controller mỏng) | `public/` |
 
 **Một file = một trách nhiệm.** Không SQL trong entry, không `echo` trong repository,
 không đọc `$_GET` trong view, không nhúng biến PHP vào JS, không tạo file ngoài các vị trí trên.
@@ -86,10 +86,10 @@ không đọc `$_GET` trong view, không nhúng biến PHP vào JS, không tạo
 |---|---|
 | 1 | JS thuần, **không thư viện**, không build step |
 | 2 | Bọc script trong IIFE `(function () { ... })();` — không rò biến ra global |
-| 3 | Dùng `var` để đồng nhất với code hiện có trong `assets/employees.js` |
+| 3 | Dùng `var` để đồng nhất với code hiện có trong `public/assets/list-view.js` |
 | 4 | **Event delegation trên `document`** — không gắn listener trực tiếp vào phần tử sẽ bị thay `innerHTML` |
 | 5 | Debounce mọi input text (~500ms) và `resize` (~400ms) |
-| 6 | CSS tập trung ở `assets/style.css`; inline `style` chỉ cho giá trị tính động (vd. `colgroup` width) |
+| 6 | CSS tập trung ở `public/assets/style.css`; inline `style` chỉ cho giá trị tính động (vd. `colgroup` width) |
 
 ## 7. Comment
 

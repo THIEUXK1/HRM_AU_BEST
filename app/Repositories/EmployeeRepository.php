@@ -13,6 +13,7 @@ const SORTABLE = [
     'dept_name'     => 'dept_name',
     'job_name'      => 'job_name',
     'hire_date'     => 'hire_date',
+    'zk_userid'     => 'zk_userid',
 ];
 
 /**
@@ -89,7 +90,7 @@ function listEmployees(array $f, int $page, int $perPage): array
     // $sortKey/$dir lấy từ whitelist, $offset/$perPage ép kiểu int -> an toàn khi nội suy.
     $sql = "SELECT employee_code, full_name, full_name_en, gender,
                    ltd_id, ltd_name, ltd_name_en,
-                   dept_code, dept_name, job_name, hire_date, is_active
+                   dept_code, dept_name, job_name, hire_date, is_active, zk_userid
             FROM dbo.hrms_employees
             {$where}
             ORDER BY {$orderBy}

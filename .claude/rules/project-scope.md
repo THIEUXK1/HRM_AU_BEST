@@ -40,7 +40,7 @@ Những thứ dưới đây **không thuộc dự án này**. Nếu được yê
 - ✅ Giữ ứng dụng ở trạng thái **chỉ đọc** với dữ liệu nhân sự.
 - ✅ Tái dùng hàm sẵn có: `e()`, `qs()`, `d()`, `buildWhere()`, `sortLink()` — trước khi viết mới,
   kiểm tra `app/Helpers/functions.php` và `app/Repositories/EmployeeRepository.php`.
-- ✅ Trang danh sách mới → tách theo mẫu `employees*`: Service / Views(index+panel) / `_data.php` / `assets/*.js`.
+- ✅ Trang danh sách mới → tách theo mẫu `employees*`: Service / Views(index+panel) / `public/*_data.php` / `public/assets/*.js`.
 - ✅ Mọi tương tác view chạy qua AJAX, không full page reload.
 - ✅ Escape bằng `e()` cho **mọi** dữ liệu in ra HTML.
 - ✅ Bọc truy vấn trong `try/catch`, hiện thông báo lỗi tử tế.
