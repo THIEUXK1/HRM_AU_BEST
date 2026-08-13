@@ -321,10 +321,11 @@ function shiftHoursLabel(array $def): string
  * Tuần được gom theo tuần ISO nên tuần vắt qua hai tháng vẫn cộng đủ — muốn vậy thì $cells
  * phải chứa cả các ngày sát ngoài kỳ (xem resolveDailyGridListing).
  *
- * Với tuần vượt trần, tính luôn "bỏ thứ bảy thì còn bao nhiêu" — đó là cách bố trí nghỉ bù
- * thường dùng nhất, nhưng không phải lúc nào cũng đủ nên phải cho thấy con số.
+ * Với tuần vượt trần, tính luôn phải cắt bao nhiêu giờ tăng ca mới về dưới trần, và bỏ thứ bảy
+ * thì gánh được bao nhiêu phần trong số đó — nghỉ thứ bảy là cách bố trí thường dùng nhất nhưng
+ * nhiều tuần vượt ngay từ thứ hai đến thứ sáu nên không phải lúc nào cũng đủ.
  *
- * @return array{over:int, weeks:array<string,array{from:string,to:string,total:int,sat:int,sat_dates:list<string>,over:bool}>}
+ * @return array{over:int, cut:int, weeks:array<string,array{from:string,to:string,total:int,sat:int,sat_dates:list<string>,over:bool,cut:int,cut_after_sat:int}>}
  */
 function summarizeWeeks(array $cells, int $limitMinutes): array
 {
@@ -345,9 +346,11 @@ function summarizeWeeks(array $cells, int $limitMinutes): array
                 'from'      => $monday,
                 'to'        => date('Y-m-d', strtotime($monday . ' +6 days')),
                 'total'     => 0,
-                'sat'       => 0,
-                'sat_dates' => [],
-                'over'      => false,
+                'sat'           => 0,
+                'sat_dates'     => [],
+                'over'          => false,
+                'cut'           => 0,
+                'cut_after_sat' => 0,
             ];
         }
 
@@ -360,15 +363,26 @@ function summarizeWeeks(array $cells, int $limitMinutes): array
     }
 
     $over = 0;
+    $cut  = 0;
+
     foreach ($weeks as $key => $w) {
-        if ($w['total'] > $limitMinutes) {
-            $weeks[$key]['over'] = true;
-            $over++;
+        if ($w['total'] <= $limitMinutes) {
+            continue;
         }
+
+        $weeks[$key]['over'] = true;
+        $over++;
+
+        // Số phút tăng ca phải cắt để tuần về đúng trần.
+        $weeks[$key]['cut'] = $w['total'] - $limitMinutes;
+        $cut += $weeks[$key]['cut'];
+
+        // Phần còn phải cắt trong T2–T6 sau khi đã cho nghỉ trọn thứ bảy.
+        $weeks[$key]['cut_after_sat'] = max(0, $w['total'] - $w['sat'] - $limitMinutes);
     }
 
     ksort($weeks);
-    return ['over' => $over, 'weeks' => $weeks];
+    return ['over' => $over, 'cut' => $cut, 'weeks' => $weeks];
 }
 
 /** Cộng dồn các ô trong tháng của một người thành số liệu cuối dòng. */
@@ -506,8 +520,9 @@ function resolveDailyGridListing(array $get): array
             // chỉ để cộng đủ giờ tuần, không được cộng vào công của tháng này.
             $inMonth = array_intersect_key($cells, array_flip(array_column($state['days'], 'date')));
 
-            $summary                = summarizeShiftCells($inMonth);
-            $summary['weeks_over']  = $weekly['over'];
+            $summary               = summarizeShiftCells($inMonth);
+            $summary['weeks_over'] = $weekly['over'];
+            $summary['minutes_cut'] = $weekly['cut'];
             $state['rows'][$i]['shift_summary'] = $summary;
 
             $cells = $inMonth;

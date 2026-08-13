@@ -216,6 +216,8 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
                 <th rowspan="2" class="dg-head-summary dg-sum-5" title="Ngày chỉ có 1 lượt quẹt">Thiếu</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-6"
                     title="Số tuần có tổng giờ (công + tăng ca) vượt <?= (int) $weekLimitHours ?> h">Tuần&nbsp;vượt</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-7"
+                    title="Tổng giờ tăng ca cần cắt trong kỳ để mọi tuần về dưới <?= (int) $weekLimitHours ?> h">Cần&nbsp;cắt</th>
             </tr>
             <tr class="dg-head-sub">
                 <?php foreach ($days as $dy): ?>
@@ -228,7 +230,7 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
         </thead>
         <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="<?= count($days) + 10 ?>" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            <tr><td colspan="<?= count($days) + 11 ?>" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
         <?php else: ?>
             <?php $stt = ($page - 1) * $perPage; ?>
             <?php foreach ($rows as $i => $r): ?>
@@ -249,11 +251,19 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
                     for ($ts = strtotime($w['from']); $ts <= strtotime($w['to']); $ts = strtotime('+1 day', $ts)) {
                         $overDates[date('Y-m-d', $ts)] = true;
                     }
-                    $conLai     = $w['total'] - $w['sat'];
+                    // Phương án cắt: ưu tiên cho nghỉ trọn thứ bảy, thiếu bao nhiêu thì cắt tiếp
+                    // tăng ca các ngày trong tuần.
+                    if ($w['sat'] <= 0) {
+                        $cach = 'tuần này không làm T7 → cắt ' . hm($w['cut']) . ' tăng ca T2–T6';
+                    } elseif ($w['cut_after_sat'] <= 0) {
+                        $cach = 'nghỉ T7 (−' . hm($w['sat']) . ') là đủ';
+                    } else {
+                        $cach = 'nghỉ T7 (−' . hm($w['sat']) . ') + cắt thêm '
+                              . hm($w['cut_after_sat']) . ' tăng ca T2–T6';
+                    }
+
                     $weekNote[] = d($w['from']) . '–' . d($w['to']) . ': ' . hm($w['total'])
-                                . ($w['sat'] > 0
-                                    ? ' (bỏ T7 còn ' . hm($conLai) . ($conLai <= $weekLimitHours * 60 ? ' ✓' : ' — vẫn vượt') . ')'
-                                    : ' (tuần này không làm T7)');
+                                . ', vượt ' . hm($w['cut']) . ' → ' . $cach;
                 }
                 ?>
                 <tr data-row class="dg-row<?= $i % 2 ? ' dg-row-alt' : '' ?>">
@@ -290,8 +300,12 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
                     <td class="dg-sum dg-sum-3 dg-sum-warn"><?= $sum !== null ? ($sum['days_late'] ?: '—') : '—' ?></td>
                     <td class="dg-sum dg-sum-4 dg-sum-bad"><?= $sum !== null ? ($sum['days_absent'] ?: '—') : '—' ?></td>
                     <td class="dg-sum dg-sum-5 dg-sum-warn"><?= (int) $r['days_partial'] ?: '—' ?></td>
-                    <td class="dg-sum dg-sum-6 dg-sum-bad" title="<?= e($weekNote ? implode(' · ', $weekNote) : '') ?>">
+                    <?php $noteAttr = e($weekNote ? implode(' | ', $weekNote) : ''); ?>
+                    <td class="dg-sum dg-sum-6 dg-sum-bad" title="<?= $noteAttr ?>">
                         <?= $sum !== null ? (($sum['weeks_over'] ?? 0) ?: '—') : '—' ?>
+                    </td>
+                    <td class="dg-sum dg-sum-7 dg-sum-bad" title="<?= $noteAttr ?>">
+                        <?= $sum !== null && ($sum['minutes_cut'] ?? 0) > 0 ? hoursShort($sum['minutes_cut']) : '—' ?>
                     </td>
                 </tr>
             <?php endforeach; ?>
@@ -334,7 +348,10 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
         <span class="dg-legend-title">Trần giờ tuần:</span>
         <span><b class="dg-k dg-week-over">&nbsp;</b> tuần vượt <?= (int) $weekLimitHours ?> h (công + tăng ca)</span>
         <span><b class="dg-k dg-sat-off">T7</b> thứ bảy của tuần vượt — ứng viên cho nghỉ bù</span>
-        <span class="dg-note">Rê chuột lên cột <b>Tuần vượt</b> để xem từng tuần và số giờ còn lại nếu nghỉ thứ bảy.</span>
+        <span class="dg-note">
+            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Cần cắt</b> để xem từng tuần vượt bao nhiêu
+            và phương án cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp tăng ca T2–T6.
+        </span>
 
         <span class="dg-note">
             Giờ công là phần giao giữa thời gian có mặt và các chặng bắt buộc của ca (đã trừ nghỉ giữa ca).
