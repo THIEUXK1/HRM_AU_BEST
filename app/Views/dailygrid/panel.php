@@ -178,6 +178,12 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
             <span class="dg-badge dg-badge-none">CHƯA CÓ PHÂN CA</span>
         <?php endif; ?>
         <span class="dg-badge dg-badge-calendar">Lịch tháng</span>
+
+        <?php /* Nút nằm ngoài khối chú thích để bấm lại được sau khi đã ẩn. */ ?>
+        <button type="button" class="btn btn-ghost dg-legend-toggle" data-legend-toggle>
+            <span class="dg-when-shown">Ẩn chú thích</span>
+            <span class="dg-when-hidden">Hiện chú thích</span>
+        </button>
     </div>
 </div>
 

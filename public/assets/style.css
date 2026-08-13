@@ -343,6 +343,13 @@ tbody tr.is-weekend td { background: #fcfcfd; color: #6b7280; }
 /* Ngắt dòng trong flex để 3 nhóm chú thích không dính vào nhau */
 .dg-legend-break { flex-basis: 100%; height: 0; }
 
+/* Ẩn/hiện khối chú thích — cờ đặt trên <body> vì panel bị thay innerHTML sau mỗi lần lọc */
+.dg-legend-toggle { padding: 3px 10px; font-size: 11px; }
+.dg-when-hidden { display: none; }
+body.is-legend-hidden .dg-footer      { display: none; }
+body.is-legend-hidden .dg-when-shown  { display: none; }
+body.is-legend-hidden .dg-when-hidden { display: inline; }
+
 /* ---------- Trang chi tiết ---------- */
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
 .detail-row { padding: 10px 0; border-bottom: 1px solid #eef1f5; }

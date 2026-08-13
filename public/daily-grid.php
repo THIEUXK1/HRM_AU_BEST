@@ -13,4 +13,4 @@ $data = resolveDailyGridListing($_GET);
 
 view('layouts/header', ['pageTitle' => 'Bảng công theo ngày', 'bodyClass' => 'page-fit']);
 view('dailygrid/index', $data);
-view('layouts/footer', ['scripts' => ['list-view.js']]);
+view('layouts/footer', ['scripts' => ['list-view.js', 'daily-grid.js']]);
