@@ -348,7 +348,20 @@ function summarizeShiftCells(array $cells): array
  */
 function resolveDailyGridListing(array $get): array
 {
+    // Mặc định mở kỳ MỚI NHẤT CÒN PHÂN CA, không phải tháng hiện tại: kỳ không có ca chỉ hiện được
+    // thời gian có mặt (quẹt đầu → quẹt cuối, trung bình 11 tiếng) — rất dễ đọc nhầm thành giờ công.
+    try {
+        $range = shiftMonthRange();
+    } catch (Throwable $ex) {
+        $range = [null, null];
+    }
+
+    if (!isset($get['month']) && $range[1] !== null) {
+        $get['month'] = $range[1];
+    }
+
     $state = resolveTimesheetListing($get);
+    $state['shiftRange'] = $range;
 
     $state['hasShift'] = false;
     $state['shifts']   = [];

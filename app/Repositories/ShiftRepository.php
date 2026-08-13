@@ -36,6 +36,47 @@ function shiftCalendarTable(string $month): ?string
     return $known[$table] ? $table : null;
 }
 
+/**
+ * Khoảng kỳ có phân ca trong HRMS, dạng ['2017-10', '2025-12'].
+ * Trả [null, null] nếu không đọc được — tầng trên phải chịu được.
+ *
+ * Lấy MIN/MAX WORK_DATE chứ không phải YM: WORK_DATE là cột đầu của khoá phân cụm nên
+ * chỉ tốn một lần seek, còn quét YM trên 1,5 triệu dòng thì mất cả giây.
+ */
+function shiftMonthRange(): array
+{
+    static $range = null;
+    if ($range !== null) {
+        return $range;
+    }
+
+    // Chỉ bảng theo năm (KQ_CALENDAR_2024…), loại _HIS / _LTD / _TEMP.
+    $sql = "SELECT t.name
+              FROM sys.tables t
+              JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
+             WHERE t.name LIKE 'KQ[_]CALENDAR[_]20[0-9][0-9]'
+             GROUP BY t.name
+            HAVING SUM(p.rows) > 0";
+
+    $tables = dbHrms()->query($sql)->fetchAll(PDO::FETCH_COLUMN);
+    if (!$tables) {
+        return $range = [null, null];
+    }
+
+    sort($tables);
+    $first = $tables[0];
+    $last  = $tables[count($tables) - 1];
+
+    // Tên bảng lấy từ sys.tables, không phải từ người dùng -> an toàn khi nội suy.
+    $min = dbHrms()->query("SELECT MIN(WORK_DATE) FROM dbo.{$first}")->fetchColumn();
+    $max = dbHrms()->query("SELECT MAX(WORK_DATE) FROM dbo.{$last}")->fetchColumn();
+
+    return $range = [
+        $min ? substr((string) $min, 0, 7) : null,
+        $max ? substr((string) $max, 0, 7) : null,
+    ];
+}
+
 /** Kỳ này có phân ca không — quyết định giao diện hiện cột công hay báo "chưa có ca". */
 function hasShiftData(string $from, string $to): bool
 {

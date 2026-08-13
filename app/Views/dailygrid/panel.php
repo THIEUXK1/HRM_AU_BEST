@@ -127,7 +127,10 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
 
         <div class="field">
             <label for="month">Kỳ tính công</label>
-            <input type="month" id="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>">
+            <?php /* Giới hạn theo khoảng HRMS còn phân ca — ngoài khoảng đó không tính được công. */ ?>
+            <input type="month" id="month" name="month" value="<?= e($month) ?>"
+                   <?= $shiftRange[0] !== null ? 'min="' . e($shiftRange[0]) . '"' : '' ?>
+                   max="<?= e($shiftRange[1] ?? date('Y-m')) ?>">
         </div>
 
         <div class="field">
