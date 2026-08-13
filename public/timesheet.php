@@ -5,10 +5,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/AttendanceRepository.php';
+require APP_PATH . '/Repositories/ShiftRepository.php';
 require APP_PATH . '/Services/AttendanceQueryService.php';
+require APP_PATH . '/Services/ShiftTimesheetService.php';
 
-$data = resolveTimesheetListing($_GET);
+$data = resolveShiftTimesheetListing($_GET);
 
 view('layouts/header', ['pageTitle' => 'Bảng công tháng', 'bodyClass' => 'page-fit']);
 view('timesheet/index', $data);
-view('layouts/footer', ['scripts' => ['list-view.js']]);
+view('layouts/footer', ['scripts' => ['list-view.js', 'daily-grid.js']]);

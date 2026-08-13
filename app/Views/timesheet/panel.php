@@ -2,9 +2,73 @@
 declare(strict_types=1);
 /**
  * Bảng công dạng lịch: cột đầu là nhân viên, mỗi ngày trong tháng một cột.
- * Ô hiển thị số giờ làm (làm tròn 1 chữ số); di chuột vào xem giờ vào/ra đầy đủ.
- * Biến cần có: state của AttendanceQueryService::resolveTimesheetListing().
+ * Ô hiển thị SỐ GIỜ (làm tròn 1 chữ số) — khác daily-grid/panel.php vốn hiển thị ký hiệu,
+ * còn phép tính thì dùng chung ShiftTimesheetService.
+ *
+ * Kỳ có phân ca  : ô là giờ công theo ca (đã cắt nghỉ giữa ca, chặn trần theo ca).
+ * Kỳ chưa có ca  : ô là thời gian có mặt (quẹt đầu → quẹt cuối) như trước.
+ *
+ * Biến cần có: state của resolveShiftTimesheetListing().
  */
+
+/** Nội dung + trạng thái một ô khi đã đối chiếu được với ca. */
+$tsShift = static function (array $s) use ($shiftLegend): array {
+    $ban  = $s['ban'];
+    $note = 'Ca ' . ($ban !== '' ? ($shiftLegend[$ban]['short'] ?? $ban) : '?')
+          . ($s['cross_night'] ? ' (ca đêm — ra vào rạng sáng hôm sau)' : '');
+
+    if ($s['in'] !== null) {
+        $note .= ' · vào ' . date('H:i', $s['in']);
+    }
+    if ($s['out'] !== null) {
+        $note .= ' · ra ' . date('H:i', $s['out']) . ($s['cross_night'] ? ' hôm sau' : '');
+    }
+    if ($s['std'] > 0) {
+        $note .= ' · chuẩn ' . hm($s['std']);
+    }
+    if ($s['ot'] > 0) {
+        $note .= ' · tăng ca ' . hm($s['ot']);
+    }
+
+    switch ($s['status']) {
+        case 'late':
+            return ['txt' => hoursShort($s['work']), 'st' => 'ts-late',
+                    'title' => $note . ' · ĐI TRỄ ' . hm($s['late'])];
+
+        case 'early':
+            return ['txt' => hoursShort($s['work']), 'st' => 'ts-early',
+                    'title' => $note . ' · VỀ SỚM ' . hm($s['early'])];
+
+        case 'short':
+            return ['txt' => hoursShort($s['work']), 'st' => 'ts-short',
+                    'title' => $note . ' · thiếu giờ so với ca'];
+
+        case 'weekend-work':
+            // Ngày nghỉ theo lịch mà đi làm -> toàn bộ là tăng ca, ô hiện chính số giờ tăng ca.
+            return ['txt' => hoursShort($s['ot']), 'st' => 'ts-otday',
+                    'title' => $note . ' · LÀM NGÀY NGHỈ, toàn bộ tính tăng ca'];
+
+        case 'absent':
+            return ['txt' => '×', 'st' => 'ts-absent', 'title' => $note . ' · KHÔNG CÓ LƯỢT QUẸT NÀO'];
+
+        case 'partial':
+            return ['txt' => '!', 'st' => 'ts-partial', 'title' => $note . ' · chỉ 1 lượt quẹt'];
+
+        case 'untracked':
+            return ['txt' => '·', 'st' => 'ts-untracked',
+                    'title' => $note . ' · cả kỳ không quẹt máy ZKTime lần nào — không kết luận là vắng'];
+
+        case 'off':
+            return ['txt' => '', 'st' => '', 'title' => 'Ngày nghỉ theo lịch'];
+
+        case 'unknown':
+            return ['txt' => '?', 'st' => 'ts-untracked',
+                    'title' => $note . ' · mã ca không có trong danh mục HRMS'];
+
+        default:
+            return ['txt' => hoursShort($s['work']), 'st' => 'ts-ok', 'title' => $note];
+    }
+};
 ?>
 <?php if ($error): ?>
     <div class="alert alert-error">Không đọc được dữ liệu: <?= e($error) ?></div>
@@ -16,7 +80,10 @@ declare(strict_types=1);
 
         <div class="field">
             <label for="month">Tháng</label>
-            <input type="month" id="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>">
+            <?php /* Giới hạn theo khoảng HRMS còn phân ca — ngoài khoảng đó không tính được công. */ ?>
+            <input type="month" id="month" name="month" value="<?= e($month) ?>"
+                   <?= $shiftRange[0] !== null ? 'min="' . e($shiftRange[0]) . '"' : '' ?>
+                   max="<?= e($shiftRange[1] ?? date('Y-m')) ?>">
         </div>
 
         <div class="field">
@@ -49,14 +116,39 @@ declare(strict_types=1);
 
         <button class="btn" type="submit">Lọc</button>
         <a class="btn btn-ghost" href="timesheet.php">Xoá lọc</a>
+
+        <?php /* Nút nằm ngoài khối chú thích để bấm lại được sau khi đã ẩn. */ ?>
+        <button type="button" class="btn btn-ghost dg-legend-toggle" data-legend-toggle>
+            <span class="dg-when-shown">Ẩn chú thích</span>
+            <span class="dg-when-hidden">Hiện chú thích</span>
+        </button>
     </form>
 
     <div class="ts-legend">
-        <span><span class="ts-key">9.5</span> số giờ làm</span>
-        <span><span class="ts-key ts-partial">!</span> thiếu lượt quẹt</span>
-        <span><span class="ts-key ts-empty"></span> không có dữ liệu</span>
+        <?php if ($hasShift): ?>
+            <span><span class="ts-key ts-ok">8</span> giờ công theo ca</span>
+            <span><span class="ts-key ts-late">8</span> đi trễ</span>
+            <span><span class="ts-key ts-early">8</span> về sớm</span>
+            <span><span class="ts-key ts-short">7</span> thiếu giờ</span>
+            <span><span class="ts-key ts-otday">4</span> làm ngày nghỉ (toàn bộ tăng ca)</span>
+            <span><span class="ts-key ts-absent">×</span> có ca, không quẹt thẻ</span>
+            <span><span class="ts-key ts-partial">!</span> chỉ 1 lượt quẹt</span>
+            <span><span class="ts-key ts-untracked">·</span> không dùng máy ZKTime</span>
+            <span><span class="ts-key ts-weekover">&nbsp;</span> tuần vượt <?= (int) $weekLimitHours ?> h</span>
+        <?php else: ?>
+            <span><span class="ts-key">9.5</span> thời gian có mặt (chưa có phân ca nên không tính được công)</span>
+            <span><span class="ts-key ts-partial">!</span> thiếu lượt quẹt</span>
+            <span><span class="ts-key ts-empty"></span> không có dữ liệu</span>
+        <?php endif; ?>
     </div>
 </div>
+
+<?php if (!$hasShift && !$error): ?>
+    <div class="alert alert-info dg-alert">
+        Kỳ <strong><?= e($month) ?></strong> chưa có phân ca trong HRMS nên ô hiển thị
+        <strong>thời gian có mặt</strong> (quẹt đầu → quẹt cuối), đã gồm cả nghỉ giữa ca — không phải giờ công.
+    </div>
+<?php endif; ?>
 
 <div class="table-wrap ts-wrap">
     <table class="ts-table">
@@ -70,15 +162,50 @@ declare(strict_types=1);
                     </th>
                 <?php endforeach; ?>
                 <th class="ts-total ts-total-days"><?= sortLink('days_present', 'Ngày', $filters) ?></th>
-                <th class="ts-total ts-total-hours"><?= sortLink('total_minutes', 'Giờ', $filters) ?></th>
+                <th class="ts-total ts-total-hours" title="<?= $hasShift ? 'Giờ công tính theo ca' : 'Thời gian có mặt' ?>">
+                    <?= $hasShift ? 'Giờ công' : sortLink('total_minutes', 'Giờ', $filters) ?>
+                </th>
+                <th class="ts-total ts-total-weeks"
+                    title="Số tuần có tổng giờ (công + tăng ca) vượt <?= (int) $weekLimitHours ?> h">Tuần vượt</th>
+                <th class="ts-total ts-total-cut"
+                    title="Tổng giờ tăng ca cần cắt để mọi tuần về dưới <?= (int) $weekLimitHours ?> h">Cần cắt</th>
             </tr>
         </thead>
         <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="<?= count($days) + 3 ?>" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            <tr><td colspan="<?= count($days) + 5 ?>" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
         <?php else: ?>
             <?php foreach ($rows as $r): ?>
-                <?php $byDate = $grid[(int) $r['zk_userid']] ?? []; ?>
+                <?php
+                $byDate  = $grid[(int) $r['zk_userid']] ?? [];
+                $shifted = $shifts[(string) $r['employee_code']] ?? [];
+                $sum     = $r['shift_summary'] ?? null;
+
+                // Ngày thuộc tuần vượt trần + phương án cắt — giống daily-grid, xem panel bên đó.
+                $overDates = [];
+                $weekNote  = [];
+                foreach ($weeks[(string) $r['employee_code']] ?? [] as $w) {
+                    if (!$w['over']) {
+                        continue;
+                    }
+                    for ($ts = strtotime($w['from']); $ts <= strtotime($w['to']); $ts = strtotime('+1 day', $ts)) {
+                        $overDates[date('Y-m-d', $ts)] = true;
+                    }
+
+                    if ($w['sat'] <= 0) {
+                        $cach = 'tuần này không làm T7 → cắt ' . hm($w['cut']) . ' tăng ca T2–T6';
+                    } elseif ($w['cut_after_sat'] <= 0) {
+                        $cach = 'nghỉ T7 (−' . hm($w['sat']) . ') là đủ';
+                    } else {
+                        $cach = 'nghỉ T7 (−' . hm($w['sat']) . ') + cắt thêm '
+                              . hm($w['cut_after_sat']) . ' tăng ca T2–T6';
+                    }
+
+                    $weekNote[] = d($w['from']) . '–' . d($w['to']) . ': ' . hm($w['total'])
+                                . ', vượt ' . hm($w['cut']) . ' → ' . $cach;
+                }
+                $noteAttr = e($weekNote ? implode(' | ', $weekNote) : '');
+                ?>
                 <tr data-row>
                     <td class="ts-name" title="<?= e($r['employee_code'] . ' · ' . $r['full_name'] . ' · ' . ($r['dept_name'] ?: '—')) ?>">
                         <span class="code"><?= e($r['employee_code']) ?></span>
@@ -87,28 +214,52 @@ declare(strict_types=1);
 
                     <?php foreach ($days as $dy): ?>
                         <?php
-                        $cell    = $byDate[$dy['date']] ?? null;
-                        $partial = $cell && (int) $cell['punch_count'] === 1;
                         $classes = 'ts-day';
                         if ($dy['is_weekend']) { $classes .= ' is-weekend'; }
-                        if ($partial)          { $classes .= ' ts-partial'; }
 
-                        $title = '';
-                        if ($cell) {
-                            $title = d($cell['work_date']) . ' · vào ' . date('H:i', strtotime($cell['first_in']));
-                            $title .= $partial
-                                ? ' · chỉ có 1 lượt quẹt'
-                                : ' · ra ' . date('H:i', strtotime($cell['last_out']))
-                                  . ' · ' . hm($cell['work_minutes'] !== null ? (int) $cell['work_minutes'] : null);
+                        if (isset($shifted[$dy['date']])) {
+                            $c     = $tsShift($shifted[$dy['date']]);
+                            $txt   = $c['txt'];
+                            $title = d($dy['date']) . ' · ' . $c['title'];
+                            if ($c['st'] !== '') { $classes .= ' ' . $c['st']; }
+                        } else {
+                            // Không có phân ca -> giữ nguyên cách cũ: thời gian có mặt.
+                            $cell    = $byDate[$dy['date']] ?? null;
+                            $partial = $cell && (int) $cell['punch_count'] === 1;
+                            if ($partial) { $classes .= ' ts-partial'; }
+
+                            $txt   = $cell ? ($partial ? '!' : hoursShort((int) $cell['work_minutes'])) : '';
+                            $title = '';
+                            if ($cell) {
+                                $title = d($cell['work_date']) . ' · vào ' . date('H:i', strtotime($cell['first_in']));
+                                $title .= $partial
+                                    ? ' · chỉ có 1 lượt quẹt'
+                                    : ' · ra ' . date('H:i', strtotime($cell['last_out']))
+                                      . ' · ' . hm($cell['work_minutes'] !== null ? (int) $cell['work_minutes'] : null);
+                            }
+                        }
+
+                        if (isset($overDates[$dy['date']])) {
+                            $classes .= ' ts-weekover';
+                            if (date('N', strtotime($dy['date'])) === '6') { $classes .= ' ts-satoff'; }
+                            $title .= ' · TUẦN VƯỢT ' . (int) $weekLimitHours . 'H';
                         }
                         ?>
-                        <td class="<?= $classes ?>"<?= $title ? ' title="' . e($title) . '"' : '' ?>>
-                            <?= $cell ? ($partial ? '!' : hoursShort((int) $cell['work_minutes'])) : '' ?>
-                        </td>
+                        <td class="<?= $classes ?>"<?= $title ? ' title="' . e($title) . '"' : '' ?>><?= e($txt) ?></td>
                     <?php endforeach; ?>
 
                     <td class="ts-total ts-total-days"><?= (int) $r['days_present'] ?: '—' ?></td>
-                    <td class="ts-total ts-total-hours"><?= $r['total_minutes'] !== null ? hoursShort((int) $r['total_minutes']) : '—' ?></td>
+                    <td class="ts-total ts-total-hours">
+                        <?= $sum !== null
+                                ? (hoursShort($sum['minutes_work']) ?: '—')
+                                : ($r['total_minutes'] !== null ? hoursShort((int) $r['total_minutes']) : '—') ?>
+                    </td>
+                    <td class="ts-total ts-total-weeks" title="<?= $noteAttr ?>">
+                        <?= $sum !== null ? (($sum['weeks_over'] ?? 0) ?: '—') : '—' ?>
+                    </td>
+                    <td class="ts-total ts-total-cut" title="<?= $noteAttr ?>">
+                        <?= $sum !== null && ($sum['minutes_cut'] ?? 0) > 0 ? hoursShort($sum['minutes_cut']) : '—' ?>
+                    </td>
                 </tr>
             <?php endforeach; ?>
         <?php endif; ?>
