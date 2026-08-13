@@ -256,6 +256,8 @@ tbody tr.is-weekend td { background: #fcfcfd; color: #6b7280; }
 }
 .dg-badge-work     { background: #f0fdf4; color: #15803d; border-color: #86efac; }
 .dg-badge-calendar { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+.dg-badge-none     { background: #fffbeb; color: #b45309; border-color: #fcd34d; }
+.dg-alert          { margin: 10px 18px 0; }
 
 .dg-scroll { overflow: auto; }
 .dg-table {
@@ -301,17 +303,28 @@ tbody tr.is-weekend td { background: #fcfcfd; color: #6b7280; }
 .dg-weekend      { background: #f1f5f9; color: #94a3b8; font-weight: 400; }
 .dg-off          { color: #cbd5e1; font-weight: 400; }
 
-/* Ba cột tổng ghim phải để luôn thấy khi cuộn ngang qua các cột ngày */
+/* Trạng thái khi đối chiếu được với ca — đi trễ và vắng phải nổi hơn phần còn lại */
+.dg-ok      { background: #f0fdf4; color: #15803d; }
+.dg-late    { background: #ffedd5; color: #c2410c; font-weight: 700; }
+.dg-early   { background: #fef9c3; color: #a16207; font-weight: 700; }
+.dg-short   { background: #fefce8; color: #a16207; }
+.dg-absent  { background: #fee2e2; color: #b91c1c; font-weight: 700; }
+.dg-unknown { background: #f8fafc; color: #94a3b8; }
+
+/* Năm cột tổng ghim phải để luôn thấy khi cuộn ngang qua các cột ngày */
 .dg-sum {
     position: sticky; z-index: 4;
     text-align: center; font-weight: 700; background: #f1f5f9;
     font-variant-numeric: tabular-nums; min-width: 46px;
     border-left: 1px solid #cbd5e1;
 }
-.dg-sum-1 { right: 92px; }
-.dg-sum-2 { right: 46px; }
-.dg-sum-3 { right: 0; }
+.dg-sum-1 { right: 184px; }
+.dg-sum-2 { right: 138px; }
+.dg-sum-3 { right: 92px; }
+.dg-sum-4 { right: 46px; }
+.dg-sum-5 { right: 0; }
 .dg-sum-warn { color: #b45309; }
+.dg-sum-bad  { color: #b91c1c; }
 .dg-row-alt .dg-sum { background: #e2e8f0; }
 .dg-table tbody tr:hover .dg-sum { background: #e2e8f0; }
 

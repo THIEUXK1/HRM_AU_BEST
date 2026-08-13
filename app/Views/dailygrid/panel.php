@@ -4,14 +4,14 @@ declare(strict_types=1);
  * Bảng công theo ngày — bố cục theo mẫu HRM (app/attendance):
  * header 2 tầng nền đậm, dải "LỊCH THÁNG" gộp các cột ngày, ô dùng ký hiệu, chú thích cuối bảng.
  *
- * Ký hiệu suy từ dữ liệu quẹt thẻ ZKTime (xem chú thích cuối bảng). Chưa có nghỉ phép / ngày lễ /
- * phân ca nên KHÔNG kết luận "vắng không phép" hay "đi trễ" — chỉ nêu đúng những gì đo được.
+ * Có phân ca (kỳ ≤ 2025-12): ô hiện mã ca, màu theo kết quả đối chiếu giờ quẹt với ca.
+ * Không có ca (kỳ từ 2026): quay về hiển thị thô — chỉ biết có/không có chấm công.
  *
- * Biến cần có: state của resolveTimesheetListing().
+ * Biến cần có: state của resolveDailyGridListing().
  */
 
-/** Ký hiệu + trạng thái của một ô. */
-$cellOf = static function (?array $cell, bool $isWeekend): array {
+/** Ký hiệu + trạng thái của một ô khi kỳ KHÔNG có phân ca. */
+$cellPlain = static function (?array $cell, bool $isWeekend): array {
     if ($cell === null) {
         return $isWeekend
             ? ['sym' => 'CN', 'st' => 'weekend', 'title' => 'Cuối tuần — không có dữ liệu']
@@ -33,6 +33,74 @@ $cellOf = static function (?array $cell, bool $isWeekend): array {
         'st'    => $isWeekend ? 'work-weekend' : 'work',
         'title' => $title . ($isWeekend ? ' · làm cuối tuần' : ''),
     ];
+};
+
+/** Ký hiệu + trạng thái của một ô khi đã đối chiếu được với ca. */
+$cellShift = static function (array $s, ?array $punch): array {
+    $ban  = $s['ban'];
+    $sym  = $ban !== '' ? mb_substr($ban, 0, 3) : '—';
+    $note = 'Ca ' . ($ban ?: '?');
+
+    if ($s['night']) {
+        // Tổng hợp ngày gom theo ngày dương lịch nên giờ ra của ca đêm rơi sang dòng hôm sau.
+        $note .= ' (ca đêm — giờ ra rơi sang ngày hôm sau, số liệu chỉ để tham khảo)';
+    }
+
+    if ($punch !== null && (int) $punch['punch_count'] > 1) {
+        $note .= ' · vào ' . date('H:i', strtotime((string) $punch['first_in']))
+               . ' · ra '  . date('H:i', strtotime((string) $punch['last_out']));
+    }
+
+    if ($s['std'] > 0) {
+        $note .= ' · chuẩn ' . hm($s['std']);
+    }
+    if ($s['work'] > 0) {
+        $note .= ' · công ' . hm($s['work']);
+    }
+    if ($s['ot'] > 0) {
+        // Gọi là "ngoài ca" chứ không phải "tăng ca": đây là thời gian có mặt ngoài chặng bắt buộc,
+        // chưa đối chiếu với đơn xin tăng ca nên không được coi là tăng ca đã duyệt.
+        $note .= ' · ngoài ca ' . hm($s['ot']);
+    }
+
+    switch ($s['status']) {
+        case 'untracked':
+            return ['sym' => '·', 'st' => 'unknown',
+                    'title' => $note . ' · cả kỳ không có lượt quẹt nào trên máy ZKTime — nhiều khả năng'
+                             . ' chấm công ở hệ thống khác, KHÔNG kết luận là vắng'];
+
+        case 'late':
+            return ['sym' => $sym, 'st' => 'late',
+                    'title' => $note . ' · ĐI TRỄ ' . hm($s['late'])
+                             . ($s['early'] > 0 ? ' · về sớm ' . hm($s['early']) : '')];
+
+        case 'early':
+            return ['sym' => $sym, 'st' => 'early', 'title' => $note . ' · VỀ SỚM ' . hm($s['early'])];
+
+        case 'short':
+            return ['sym' => $sym, 'st' => 'short', 'title' => $note . ' · thiếu giờ so với ca'];
+
+        case 'absent':
+            return ['sym' => 'V', 'st' => 'absent', 'title' => $note . ' · KHÔNG CÓ LƯỢT QUẸT NÀO'];
+
+        case 'off':
+            return ['sym' => $s['daytype'] === 'V3' ? 'CN' : 'T7', 'st' => 'weekend',
+                    'title' => 'Ngày nghỉ theo lịch — không đi làm'];
+
+        case 'weekend-work':
+            return ['sym' => $sym, 'st' => 'work-weekend', 'title' => $note . ' · LÀM NGÀY NGHỈ'];
+
+        case 'partial':
+            return ['sym' => '!', 'st' => 'partial',
+                    'title' => $note . ' · chỉ 1 lượt quẹt, không đủ để tính công'];
+
+        case 'unknown':
+            return ['sym' => $sym, 'st' => 'unknown',
+                    'title' => $note . ' · mã ca không có trong danh mục HRMS, không tính được giờ chuẩn'];
+
+        default:
+            return ['sym' => $sym, 'st' => 'ok', 'title' => $note];
+    }
 };
 ?>
 <?php if ($error): ?>
@@ -90,10 +158,22 @@ $cellOf = static function (?array $cell, bool $isWeekend): array {
         </div>
     </div>
     <div class="dg-legend-top">
-        <span class="dg-badge dg-badge-work">CÓ CHẤM CÔNG</span>
+        <?php if ($hasShift): ?>
+            <span class="dg-badge dg-badge-work">TÍNH CÔNG THEO CA</span>
+        <?php else: ?>
+            <span class="dg-badge dg-badge-none">CHƯA CÓ PHÂN CA</span>
+        <?php endif; ?>
         <span class="dg-badge dg-badge-calendar">Lịch tháng</span>
     </div>
 </div>
+
+<?php if (!$hasShift && !$error): ?>
+    <div class="alert alert-info dg-alert">
+        Kỳ <strong><?= e($month) ?></strong> chưa có phân ca trong HRMS nên không tính được công,
+        đi trễ hay vắng — bảng dưới chỉ cho biết ngày nào có quẹt thẻ.
+        HRMS ngừng ghi phân ca từ <strong>01/2026</strong>; các kỳ tới hết <strong>12/2025</strong> vẫn tính công đầy đủ.
+    </div>
+<?php endif; ?>
 
 <div class="table-wrap dg-scroll">
     <table class="dg-table">
@@ -107,8 +187,12 @@ $cellOf = static function (?array $cell, bool $isWeekend): array {
                     LỊCH THÁNG T<?= (int) substr($month, 5, 2) ?>/<?= substr($month, 0, 4) ?>
                 </th>
                 <th rowspan="2" class="dg-head-summary dg-sum-1"><?= sortLink('days_present', 'Công', $filters) ?></th>
-                <th rowspan="2" class="dg-head-summary dg-sum-2"><?= sortLink('total_minutes', 'Giờ', $filters) ?></th>
-                <th rowspan="2" class="dg-head-summary dg-sum-3">Thiếu</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-2" title="<?= $hasShift ? 'Giờ công tính theo ca' : 'Thời gian có mặt' ?>">
+                    <?= $hasShift ? 'Giờ công' : sortLink('total_minutes', 'Giờ', $filters) ?>
+                </th>
+                <th rowspan="2" class="dg-head-summary dg-sum-3" title="Số ngày đi trễ">Trễ</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-4" title="Ngày có ca nhưng không quẹt thẻ">Vắng</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-5" title="Ngày chỉ có 1 lượt quẹt">Thiếu</th>
             </tr>
             <tr class="dg-head-sub">
                 <?php foreach ($days as $dy): ?>
@@ -121,11 +205,15 @@ $cellOf = static function (?array $cell, bool $isWeekend): array {
         </thead>
         <tbody>
         <?php if (!$rows): ?>
-            <tr><td colspan="<?= count($days) + 7 ?>" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            <tr><td colspan="<?= count($days) + 9 ?>" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
         <?php else: ?>
             <?php $stt = ($page - 1) * $perPage; ?>
             <?php foreach ($rows as $i => $r): ?>
-                <?php $byDate = $grid[(int) $r['zk_userid']] ?? []; ?>
+                <?php
+                $byDate  = $grid[(int) $r['zk_userid']] ?? [];
+                $shifted = $shifts[(string) $r['employee_code']] ?? [];
+                $sum     = $r['shift_summary'] ?? null;
+                ?>
                 <tr data-row class="dg-row<?= $i % 2 ? ' dg-row-alt' : '' ?>">
                     <td class="dg-info dg-col-stt"><?= ++$stt ?></td>
                     <td class="dg-info dg-col-code"><?= e($r['employee_code']) ?></td>
@@ -133,13 +221,24 @@ $cellOf = static function (?array $cell, bool $isWeekend): array {
                     <td class="dg-info dg-col-dept" title="<?= e($r['dept_name']) ?>"><?= e($r['dept_name']) ?: '—' ?></td>
 
                     <?php foreach ($days as $dy): ?>
-                        <?php $c = $cellOf($byDate[$dy['date']] ?? null, $dy['is_weekend']); ?>
-                        <td class="dg-cell dg-<?= $c['st'] ?>" title="<?= e(d($dy['date']) . ' · ' . $c['title']) ?>"><?= $c['sym'] ?></td>
+                        <?php
+                        $punch = $byDate[$dy['date']] ?? null;
+                        $c = isset($shifted[$dy['date']])
+                            ? $cellShift($shifted[$dy['date']], $punch)
+                            : $cellPlain($punch, $dy['is_weekend']);
+                        ?>
+                        <td class="dg-cell dg-<?= $c['st'] ?>" title="<?= e(d($dy['date']) . ' · ' . $c['title']) ?>"><?= e($c['sym']) ?></td>
                     <?php endforeach; ?>
 
                     <td class="dg-sum dg-sum-1"><?= (int) $r['days_present'] ?: '—' ?></td>
-                    <td class="dg-sum dg-sum-2"><?= $r['total_minutes'] !== null ? hoursShort((int) $r['total_minutes']) : '—' ?></td>
-                    <td class="dg-sum dg-sum-3 dg-sum-warn"><?= (int) $r['days_partial'] ?: '—' ?></td>
+                    <td class="dg-sum dg-sum-2">
+                        <?= $sum !== null
+                                ? (hoursShort($sum['minutes_work']) ?: '—')
+                                : ($r['total_minutes'] !== null ? hoursShort((int) $r['total_minutes']) : '—') ?>
+                    </td>
+                    <td class="dg-sum dg-sum-3 dg-sum-warn"><?= $sum !== null ? ($sum['days_late'] ?: '—') : '—' ?></td>
+                    <td class="dg-sum dg-sum-4 dg-sum-bad"><?= $sum !== null ? ($sum['days_absent'] ?: '—') : '—' ?></td>
+                    <td class="dg-sum dg-sum-5 dg-sum-warn"><?= (int) $r['days_partial'] ?: '—' ?></td>
                 </tr>
             <?php endforeach; ?>
         <?php endif; ?>
@@ -148,11 +247,27 @@ $cellOf = static function (?array $cell, bool $isWeekend): array {
 </div>
 
 <div class="dg-footer">
-    <span><b class="dg-k dg-work">X</b> có chấm công (từ 2 lượt quẹt)</span>
-    <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt — không đủ để tính giờ</span>
-    <span><b class="dg-k dg-weekend">CN</b> cuối tuần, không có dữ liệu</span>
-    <span><b class="dg-k dg-off">—</b> không có dữ liệu chấm công</span>
-    <span class="dg-note">Nguồn: máy chấm công ZKTime. Chưa có nghỉ phép / ngày lễ / phân ca nên không kết luận vắng hay đi trễ.</span>
+    <?php if ($hasShift): ?>
+        <span><b class="dg-k dg-ok">H</b> đúng ca (ký hiệu là mã ca)</span>
+        <span><b class="dg-k dg-late">H</b> đi trễ</span>
+        <span><b class="dg-k dg-early">H</b> về sớm</span>
+        <span><b class="dg-k dg-short">H</b> thiếu giờ so với ca</span>
+        <span><b class="dg-k dg-absent">V</b> có ca nhưng không quẹt thẻ</span>
+        <span><b class="dg-k dg-work-weekend">H</b> làm ngày nghỉ</span>
+        <span><b class="dg-k dg-weekend">CN</b> nghỉ theo lịch</span>
+        <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt</span>
+        <span><b class="dg-k dg-unknown">·</b> không dùng máy ZKTime</span>
+        <span class="dg-note">
+            Giờ công là phần giao giữa thời gian có mặt và các chặng bắt buộc của ca (đã trừ nghỉ giữa ca).
+            Chưa đối chiếu nghỉ phép, ngày lễ và đơn tăng ca. Di chuột lên ô để xem chi tiết.
+        </span>
+    <?php else: ?>
+        <span><b class="dg-k dg-work">X</b> có chấm công (từ 2 lượt quẹt)</span>
+        <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt — không đủ để tính giờ</span>
+        <span><b class="dg-k dg-weekend">CN</b> cuối tuần, không có dữ liệu</span>
+        <span><b class="dg-k dg-off">—</b> không có dữ liệu chấm công</span>
+        <span class="dg-note">Nguồn: máy chấm công ZKTime. Kỳ này chưa có phân ca nên không kết luận vắng hay đi trễ.</span>
+    <?php endif; ?>
 </div>
 
 <div class="pager">

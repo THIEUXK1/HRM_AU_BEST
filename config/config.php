@@ -8,6 +8,8 @@ $config = [
     'db' => [
         'host'     => '10.0.60.33',
         'database' => 'HRM_AU2',
+        // CSDL HRMS — chỉ đọc, dùng cho phân ca. Cùng server nên dùng chung credential.
+        'hrms_database' => 'HRMS',
         // Credential thật đặt ở config/config.local.php — không commit vào git.
         'username' => '',
         'password' => '',
