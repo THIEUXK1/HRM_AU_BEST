@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 /**
- * Nội dung bên trong #employees-panel: form lọc + bảng + phân trang.
- * Được include bởi employees.php (render đầy đủ) và employees_data.php (trả HTML qua JSON cho AJAX).
+ * Fragment: nội dung bên trong #employees-panel — form lọc + bảng + phân trang.
+ * Dùng chung bởi employees/index.php (render đầy đủ) và employees_data.php (trả HTML qua JSON cho AJAX).
  * Biến cần có sẵn trong scope: $filters, $companies, $depts, $ppEffective, $showAll, $isManual,
  * $rows, $page, $pages, $perPage, $total, $error.
  */

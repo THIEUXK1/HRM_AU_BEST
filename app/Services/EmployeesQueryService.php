@@ -2,8 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Tổng hợp trạng thái lọc/phân trang từ $_GET + cookie cho trang danh sách nhân viên.
+ * Service: tổng hợp trạng thái lọc/phân trang từ $_GET + cookie cho trang danh sách nhân viên.
  * Dùng chung giữa employees.php (render đầy đủ) và employees_data.php (API JSON cho AJAX).
+ * Không in HTML — chỉ trả mảng state cho tầng View.
  */
 function resolveEmployeesListing(array $get): array
 {

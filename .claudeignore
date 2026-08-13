@@ -1,0 +1,96 @@
+# .claudeignore — loại thư mục/tệp rác khỏi phạm vi quét để tiết kiệm token.
+# Khác với .gitignore: file này chỉ ảnh hưởng tới việc Claude đọc/quét dự án.
+
+# ---- Phụ thuộc & build (dự án hiện KHÔNG dùng, liệt kê phòng khi phát sinh) ----
+node_modules/
+vendor/
+bower_components/
+dist/
+build/
+out/
+.next/
+.nuxt/
+.svelte-kit/
+.turbo/
+.parcel-cache/
+.cache/
+
+# ---- Lock file: rất dài, gần như không có giá trị đọc ----
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+composer.lock
+
+# ---- Kết quả test & phân tích ----
+coverage/
+.nyc_output/
+.phpunit.result.cache
+.php-cs-fixer.cache
+.phpstan.cache/
+
+# ---- Log & file tạm ----
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+*.orig
+*~
+
+# ---- Bí mật & cấu hình cục bộ (KHÔNG được đọc/đưa vào ngữ cảnh) ----
+config.local.php
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+# ---- Kết xuất / sao lưu CSDL: rất nặng ----
+*.sql.gz
+*.bak
+*.mdf
+*.ldf
+*.bacpac
+db/dumps/
+
+# ---- Nhị phân & tài sản nặng ----
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
+*.exe
+*.dll
+*.pdf
+*.xlsx
+*.xls
+*.docx
+*.psd
+*.ai
+*.mp4
+*.mov
+*.woff
+*.woff2
+*.ttf
+*.eot
+*.ico
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.svg
+
+# ---- IDE & hệ điều hành ----
+.idea/
+.vscode/
+.fleet/
+.history/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Git ----
+.git/

@@ -1,31 +1,24 @@
 <?php
 declare(strict_types=1);
 
-mb_internal_encoding('UTF-8');
+/** Helper dùng chung toàn ứng dụng. Không truy vấn CSDL, không chứa logic nghiệp vụ. */
 
-$GLOBALS['config'] = require dirname(__DIR__) . '/config.php';
-
-/** Kết nối PDO dùng chung cho cả request. */
-function db(): PDO
+/**
+ * Render một view trong app/Views (không cần đuôi .php).
+ * Biến truyền vào chỉ sống trong phạm vi hàm này — không rò ra scope của entry point.
+ */
+function view(string $name, array $data = []): void
 {
-    static $pdo = null;
-    if ($pdo instanceof PDO) {
-        return $pdo;
-    }
+    extract($data, EXTR_SKIP);
+    require VIEW_PATH . '/' . $name . '.php';
+}
 
-    $c = $GLOBALS['config']['db'];
-    $dsn = sprintf(
-        'sqlsrv:Server=%s;Database=%s;Encrypt=1;TrustServerCertificate=1',
-        $c['host'],
-        $c['database']
-    );
-
-    $pdo = new PDO($dsn, $c['username'], $c['password'], [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-
-    return $pdo;
+/** Render view rồi trả về chuỗi thay vì in ra — dùng cho endpoint JSON. */
+function renderToString(string $name, array $data = []): string
+{
+    ob_start();
+    view($name, $data);
+    return (string) ob_get_clean();
 }
 
 /** Escape cho HTML. Luôn dùng khi in dữ liệu từ DB. */
@@ -56,6 +49,13 @@ function d(?string $date): string
 function currentPage(): int
 {
     return max(1, (int) ($_GET['page'] ?? 1));
+}
+
+/** In một ô nhãn–giá trị trong lưới chi tiết. Giá trị rỗng hiển thị là "—". */
+function detailRow(string $label, ?string $value): void
+{
+    echo '<div class="detail-row"><div class="detail-label">' . e($label) . '</div>'
+       . '<div class="detail-value">' . (e($value) ?: '—') . '</div></div>';
 }
 
 /** Link đổi cột sắp xếp (bấm lại để đảo chiều). */
