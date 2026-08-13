@@ -1,0 +1,11 @@
+        </div>
+
+        <footer class="foot">
+            Dữ liệu đồng bộ tự động từ <strong>HRMS</strong> lúc 06:00 hằng ngày
+            (job <code>Sync_Employees_HRMS_to_HRM_AU2</code>).
+        </footer>
+    </main>
+</div>
+
+</body>
+</html>
