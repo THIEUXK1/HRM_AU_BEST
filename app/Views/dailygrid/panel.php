@@ -35,10 +35,16 @@ $cellPlain = static function (?array $cell, bool $isWeekend): array {
     ];
 };
 
-/** Ký hiệu + trạng thái của một ô khi đã đối chiếu được với ca. */
+/**
+ * Ký hiệu + trạng thái của một ô khi đã đối chiếu được với ca.
+ *
+ * Mỗi trạng thái phải có ký hiệu RIÊNG, không được chỉ khác màu: phần lớn nhân viên cùng một ca
+ * nên nếu ô nào cũng in mã ca thì "đúng giờ" và "làm ngày nghỉ" trông y hệt nhau. Quy ước:
+ * mã ca (2 ký tự) là gốc, thêm một dấu hậu tố cho các trường hợp bất thường.
+ */
 $cellShift = static function (array $s, ?array $punch): array {
     $ban  = $s['ban'];
-    $sym  = $ban !== '' ? mb_substr($ban, 0, 3) : '—';
+    $sym  = $ban !== '' ? mb_substr($ban, 0, 2) : '—';
     $note = 'Ca ' . ($ban ?: '?');
 
     if ($s['night']) {
@@ -70,15 +76,15 @@ $cellShift = static function (array $s, ?array $punch): array {
                              . ' chấm công ở hệ thống khác, KHÔNG kết luận là vắng'];
 
         case 'late':
-            return ['sym' => $sym, 'st' => 'late',
+            return ['sym' => $sym . '*', 'st' => 'late',
                     'title' => $note . ' · ĐI TRỄ ' . hm($s['late'])
                              . ($s['early'] > 0 ? ' · về sớm ' . hm($s['early']) : '')];
 
         case 'early':
-            return ['sym' => $sym, 'st' => 'early', 'title' => $note . ' · VỀ SỚM ' . hm($s['early'])];
+            return ['sym' => $sym . '\'', 'st' => 'early', 'title' => $note . ' · VỀ SỚM ' . hm($s['early'])];
 
         case 'short':
-            return ['sym' => $sym, 'st' => 'short', 'title' => $note . ' · thiếu giờ so với ca'];
+            return ['sym' => $sym . '-', 'st' => 'short', 'title' => $note . ' · thiếu giờ so với ca'];
 
         case 'absent':
             return ['sym' => 'V', 'st' => 'absent', 'title' => $note . ' · KHÔNG CÓ LƯỢT QUẸT NÀO'];
@@ -88,14 +94,14 @@ $cellShift = static function (array $s, ?array $punch): array {
                     'title' => 'Ngày nghỉ theo lịch — không đi làm'];
 
         case 'weekend-work':
-            return ['sym' => $sym, 'st' => 'work-weekend', 'title' => $note . ' · LÀM NGÀY NGHỈ'];
+            return ['sym' => $sym . '+', 'st' => 'work-weekend', 'title' => $note . ' · LÀM NGÀY NGHỈ'];
 
         case 'partial':
             return ['sym' => '!', 'st' => 'partial',
                     'title' => $note . ' · chỉ 1 lượt quẹt, không đủ để tính công'];
 
         case 'unknown':
-            return ['sym' => $sym, 'st' => 'unknown',
+            return ['sym' => $sym . '?', 'st' => 'unknown',
                     'title' => $note . ' · mã ca không có trong danh mục HRMS, không tính được giờ chuẩn'];
 
         default:
@@ -248,12 +254,14 @@ $cellShift = static function (array $s, ?array $punch): array {
 
 <div class="dg-footer">
     <?php if ($hasShift): ?>
-        <span><b class="dg-k dg-ok">H</b> đúng ca (ký hiệu là mã ca)</span>
-        <span><b class="dg-k dg-late">H</b> đi trễ</span>
-        <span><b class="dg-k dg-early">H</b> về sớm</span>
-        <span><b class="dg-k dg-short">H</b> thiếu giờ so với ca</span>
+        <span class="dg-note">Ô ghi <b>mã ca</b>; dấu phía sau là bất thường:</span>
+        <span><b class="dg-k dg-ok">H</b> đúng ca</span>
+        <span><b class="dg-k dg-late">H*</b> đi trễ</span>
+        <span><b class="dg-k dg-early">H'</b> về sớm</span>
+        <span><b class="dg-k dg-short">H-</b> thiếu giờ</span>
+        <span><b class="dg-k dg-work-weekend">H+</b> làm ngày nghỉ</span>
+        <span><b class="dg-k dg-unknown">H?</b> ca lạ, không tính được</span>
         <span><b class="dg-k dg-absent">V</b> có ca nhưng không quẹt thẻ</span>
-        <span><b class="dg-k dg-work-weekend">H</b> làm ngày nghỉ</span>
         <span><b class="dg-k dg-weekend">CN</b> nghỉ theo lịch</span>
         <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt</span>
         <span><b class="dg-k dg-unknown">·</b> không dùng máy ZKTime</span>
