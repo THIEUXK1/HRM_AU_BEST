@@ -261,6 +261,48 @@ function computeShiftCell(
     return $cell;
 }
 
+/**
+ * Nhãn ngắn của từng mã ca để in vừa ô lịch, đảm bảo KHÔNG hai ca nào trùng nhãn.
+ * Bắt đầu bằng 2 ký tự, ca nào bị đụng thì nới dần — 'CTV' và 'CTX' cùng rút thành 'CT'
+ * sẽ không phân biệt được trên bảng.
+ *
+ * @param list<string> $banIds
+ * @return array<string,string>
+ */
+function shiftShortLabels(array $banIds): array
+{
+    // Giữ chỗ cho các ký hiệu không phải mã ca: nếu HRMS khai một ca tên 'CN' thì nhãn phải
+    // tự nới thành 'CN…' chứ không được đụng ô "nghỉ chủ nhật".
+    $labels = ['' => 'CN', ' ' => 'T7'];
+
+    foreach ($banIds as $ban) {
+        $len   = 2;
+        $short = mb_substr($ban, 0, $len);
+
+        while (in_array($short, $labels, true) && $len < mb_strlen($ban)) {
+            $short = mb_substr($ban, 0, ++$len);
+        }
+
+        $labels[$ban] = $short;
+    }
+
+    unset($labels[''], $labels[' ']);
+    return $labels;
+}
+
+/**
+ * Khung giờ hiển thị của một ca: từ đầu chặng bắt buộc đầu tiên tới cuối chặng bắt buộc cuối.
+ * Chỉ để chú thích cho người đọc, không dùng vào phép tính.
+ */
+function shiftHoursLabel(array $def): string
+{
+    $required = array_values(array_filter($def['segments'], static fn($s) => $s['required']));
+    if (!$required) {
+        return '';
+    }
+    return $required[0]['from'] . '–' . $required[count($required) - 1]['to'];
+}
+
 /** Cộng dồn các ô trong tháng của một người thành số liệu cuối dòng. */
 function summarizeShiftCells(array $cells): array
 {
@@ -310,6 +352,9 @@ function resolveDailyGridListing(array $get): array
 
     $state['hasShift'] = false;
     $state['shifts']   = [];
+    // Các ca thực sự xuất hiện trên trang này — chú thích phải giải nghĩa đúng những chữ đang hiện,
+    // không thể chỉ lấy một mã làm ví dụ vì mỗi người một ca khác nhau.
+    $state['shiftLegend'] = [];
 
     if ($state['error'] || !$state['rows']) {
         return $state;
@@ -360,8 +405,28 @@ function resolveDailyGridListing(array $get): array
                 );
             }
 
-            $state['shifts'][$code]              = $cells;
+            $state['shifts'][$code]             = $cells;
             $state['rows'][$i]['shift_summary'] = summarizeShiftCells($cells);
+
+            foreach ($cells as $c) {
+                $ban = $c['ban'];
+                if ($ban === '' || isset($state['shiftLegend'][$ban])) {
+                    continue;
+                }
+                $def = $catalog[$ban] ?? null;
+                $state['shiftLegend'][$ban] = [
+                    'name'  => $def['name'] ?? 'không có trong danh mục HRMS',
+                    'hours' => $def !== null ? shiftHoursLabel($def) : '',
+                    'night' => $c['cross_night'],
+                ];
+            }
+        }
+
+        ksort($state['shiftLegend']);
+
+        $short = shiftShortLabels(array_keys($state['shiftLegend']));
+        foreach ($short as $ban => $label) {
+            $state['shiftLegend'][$ban]['short'] = $label;
         }
 
         $state['hasShift'] = true;

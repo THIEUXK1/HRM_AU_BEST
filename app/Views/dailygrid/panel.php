@@ -28,8 +28,9 @@ $cellPlain = static function (?array $cell, bool $isWeekend): array {
     $mins  = $cell['work_minutes'] !== null ? (int) $cell['work_minutes'] : null;
     $title = "Vào {$in} · ra {$out}" . ($mins !== null ? ' · ' . hm($mins) : '');
 
+    // Dùng '✓' chứ không phải 'X': đã có ca tên X (ca đêm), trùng ký hiệu là đọc nhầm ngay.
     return [
-        'sym'   => 'X',
+        'sym'   => '✓',
         'st'    => $isWeekend ? 'work-weekend' : 'work',
         'title' => $title . ($isWeekend ? ' · làm cuối tuần' : ''),
     ];
@@ -40,11 +41,14 @@ $cellPlain = static function (?array $cell, bool $isWeekend): array {
  *
  * Mỗi trạng thái phải có ký hiệu RIÊNG, không được chỉ khác màu: phần lớn nhân viên cùng một ca
  * nên nếu ô nào cũng in mã ca thì "đúng giờ" và "làm ngày nghỉ" trông y hệt nhau. Quy ước:
- * mã ca (2 ký tự) là gốc, thêm một dấu hậu tố cho các trường hợp bất thường.
+ * nhãn ngắn của mã ca là gốc, thêm một dấu hậu tố cho các trường hợp bất thường.
+ *
+ * Nhãn ngắn lấy từ $shiftLegend (service đã bảo đảm không hai ca nào trùng nhãn), còn các ký hiệu
+ * KHÔNG phải mã ca đều dùng glyph không phải chữ cái để không đụng mã ca nào.
  */
-$cellShift = static function (array $s): array {
+$cellShift = static function (array $s) use ($shiftLegend): array {
     $ban  = $s['ban'];
-    $sym  = $ban !== '' ? mb_substr($ban, 0, 2) : '—';
+    $sym  = $ban !== '' ? ($shiftLegend[$ban]['short'] ?? mb_substr($ban, 0, 2)) : '—';
     $note = 'Ca ' . ($ban ?: '?');
 
     if ($s['cross_night']) {
@@ -89,8 +93,9 @@ $cellShift = static function (array $s): array {
         case 'short':
             return ['sym' => $sym . '-', 'st' => 'short', 'title' => $note . ' · thiếu giờ so với ca'];
 
+        // Không dùng chữ "V" cho vắng: đã có ca tên V (ca sáng), hai thứ khác hẳn nhau mà trùng ký hiệu.
         case 'absent':
-            return ['sym' => 'V', 'st' => 'absent', 'title' => $note . ' · KHÔNG CÓ LƯỢT QUẸT NÀO'];
+            return ['sym' => '×', 'st' => 'absent', 'title' => $note . ' · KHÔNG CÓ LƯỢT QUẸT NÀO'];
 
         case 'off':
             return ['sym' => $s['daytype'] === 'V3' ? 'CN' : 'T7', 'st' => 'weekend',
@@ -257,23 +262,39 @@ $cellShift = static function (array $s): array {
 
 <div class="dg-footer">
     <?php if ($hasShift): ?>
-        <span class="dg-note">Ô ghi <b>mã ca</b>; dấu phía sau là bất thường:</span>
-        <span><b class="dg-k dg-ok">H</b> đúng ca</span>
-        <span><b class="dg-k dg-late">H*</b> đi trễ</span>
-        <span><b class="dg-k dg-early">H'</b> về sớm</span>
-        <span><b class="dg-k dg-short">H-</b> thiếu giờ</span>
-        <span><b class="dg-k dg-work-weekend">H+</b> làm ngày nghỉ</span>
-        <span><b class="dg-k dg-unknown">H?</b> ca lạ, không tính được</span>
-        <span><b class="dg-k dg-absent">V</b> có ca nhưng không quẹt thẻ</span>
+        <span class="dg-legend-title">Ca có trong bảng:</span>
+        <?php foreach ($shiftLegend as $banId => $lg): ?>
+            <span>
+                <b class="dg-k dg-ok"><?= e($lg['short']) ?></b>
+                <?= e($banId) ?><?= $lg['hours'] !== '' ? ' · ' . e($lg['hours']) : '' ?><?= $lg['night'] ? ' · ca đêm' : '' ?>
+            </span>
+        <?php endforeach; ?>
+
+        <span class="dg-legend-break"></span>
+
+        <span class="dg-legend-title">Dấu sau mã ca:</span>
+        <span><b class="dg-k dg-late">*</b> đi trễ</span>
+        <span><b class="dg-k dg-early">'</b> về sớm</span>
+        <span><b class="dg-k dg-short">-</b> thiếu giờ</span>
+        <span><b class="dg-k dg-work-weekend">+</b> làm ngày nghỉ</span>
+        <span><b class="dg-k dg-unknown">?</b> ca không có trong danh mục</span>
+
+        <span class="dg-legend-break"></span>
+
+        <span class="dg-legend-title">Ô không phải mã ca:</span>
+        <span><b class="dg-k dg-absent">×</b> có ca nhưng không quẹt thẻ</span>
         <span><b class="dg-k dg-weekend">CN</b> nghỉ theo lịch</span>
         <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt</span>
         <span><b class="dg-k dg-unknown">·</b> không dùng máy ZKTime</span>
+        <span><b class="dg-k dg-work">✓</b> có chấm công nhưng không có ca</span>
+        <span><b class="dg-k dg-off">—</b> không có ca, không chấm công</span>
+
         <span class="dg-note">
             Giờ công là phần giao giữa thời gian có mặt và các chặng bắt buộc của ca (đã trừ nghỉ giữa ca).
             Chưa đối chiếu nghỉ phép, ngày lễ và đơn tăng ca. Di chuột lên ô để xem chi tiết.
         </span>
     <?php else: ?>
-        <span><b class="dg-k dg-work">X</b> có chấm công (từ 2 lượt quẹt)</span>
+        <span><b class="dg-k dg-work">✓</b> có chấm công (từ 2 lượt quẹt)</span>
         <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt — không đủ để tính giờ</span>
         <span><b class="dg-k dg-weekend">CN</b> cuối tuần, không có dữ liệu</span>
         <span><b class="dg-k dg-off">—</b> không có dữ liệu chấm công</span>

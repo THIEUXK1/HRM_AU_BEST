@@ -339,6 +339,9 @@ tbody tr.is-weekend td { background: #fcfcfd; color: #6b7280; }
     font-family: Consolas, "Courier New", monospace;
 }
 .dg-note { color: #94a3b8; font-style: italic; }
+.dg-legend-title { font-weight: 700; color: #475569; }
+/* Ngắt dòng trong flex để 3 nhóm chú thích không dính vào nhau */
+.dg-legend-break { flex-basis: 100%; height: 0; }
 
 /* ---------- Trang chi tiết ---------- */
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
