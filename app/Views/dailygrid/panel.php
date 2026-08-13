@@ -42,19 +42,22 @@ $cellPlain = static function (?array $cell, bool $isWeekend): array {
  * nên nếu ô nào cũng in mã ca thì "đúng giờ" và "làm ngày nghỉ" trông y hệt nhau. Quy ước:
  * mã ca (2 ký tự) là gốc, thêm một dấu hậu tố cho các trường hợp bất thường.
  */
-$cellShift = static function (array $s, ?array $punch): array {
+$cellShift = static function (array $s): array {
     $ban  = $s['ban'];
     $sym  = $ban !== '' ? mb_substr($ban, 0, 2) : '—';
     $note = 'Ca ' . ($ban ?: '?');
 
-    if ($s['night']) {
-        // Tổng hợp ngày gom theo ngày dương lịch nên giờ ra của ca đêm rơi sang dòng hôm sau.
-        $note .= ' (ca đêm — giờ ra rơi sang ngày hôm sau, số liệu chỉ để tham khảo)';
+    if ($s['cross_night']) {
+        $note .= ' (ca đêm — ra vào rạng sáng hôm sau)';
     }
 
-    if ($punch !== null && (int) $punch['punch_count'] > 1) {
-        $note .= ' · vào ' . date('H:i', strtotime((string) $punch['first_in']))
-               . ' · ra '  . date('H:i', strtotime((string) $punch['last_out']));
+    // Dùng giờ do service chốt, KHÔNG dùng thẳng $punch: với ca đêm giờ ra nằm ở dòng hôm sau.
+    if ($s['in'] !== null) {
+        $note .= ' · vào ' . date('H:i', $s['in']);
+    }
+    if ($s['out'] !== null) {
+        $note .= ' · ra ' . date('H:i', $s['out'])
+               . ($s['cross_night'] ? ' hôm sau' : '');
     }
 
     if ($s['std'] > 0) {
@@ -230,7 +233,7 @@ $cellShift = static function (array $s, ?array $punch): array {
                         <?php
                         $punch = $byDate[$dy['date']] ?? null;
                         $c = isset($shifted[$dy['date']])
-                            ? $cellShift($shifted[$dy['date']], $punch)
+                            ? $cellShift($shifted[$dy['date']])
                             : $cellPlain($punch, $dy['is_weekend']);
                         ?>
                         <td class="dg-cell dg-<?= $c['st'] ?>" title="<?= e(d($dy['date']) . ' · ' . $c['title']) ?>"><?= e($c['sym']) ?></td>

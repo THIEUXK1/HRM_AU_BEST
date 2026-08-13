@@ -13,16 +13,113 @@ declare(strict_types=1);
  * phân ca từ 2026-01-01 nên đây là trạng thái bình thường của các kỳ gần đây, không phải lỗi.
  */
 
-/** Mốc thời gian tuyệt đối của một chặng ca trong ngày. Chặng kết thúc sớm hơn lúc bắt đầu = qua đêm. */
-function shiftSegmentBounds(string $date, array $segment): array
+/**
+ * Trải các chặng của một ca thành mốc thời gian tuyệt đối cho ngày công $date.
+ *
+ * Các chặng nối tiếp nhau theo thứ tự A → B → C, nên chặng sau không thể bắt đầu trước khi
+ * chặng trước kết thúc. Không có ràng buộc này thì chặng ngoài ca 03:00–07:00 của ca đêm X
+ * (19:00 → 03:00) sẽ bị neo vào sáng CÙNG ngày thay vì rạng sáng hôm sau, kéo khung ca lùi
+ * 16 tiếng và làm hỏng toàn bộ phép đối chiếu.
+ *
+ * @return list<array{start:int,end:int,required:bool,minutes:int}>
+ */
+function shiftSchedule(string $date, array $segments): array
 {
-    $start = strtotime($date . ' ' . $segment['from']);
-    $end   = strtotime($date . ' ' . $segment['to']);
+    $schedule = [];
+    $prevEnd  = null;
 
-    if ($end <= $start) {
-        $end = strtotime('+1 day', $end);
+    foreach ($segments as $seg) {
+        $start = (int) strtotime($date . ' ' . $seg['from']);
+        $end   = (int) strtotime($date . ' ' . $seg['to']);
+
+        if ($end <= $start) {
+            $end = (int) strtotime('+1 day', $end);
+        }
+
+        if ($prevEnd !== null && $start < $prevEnd) {
+            $start = (int) strtotime('+1 day', $start);
+            $end   = (int) strtotime('+1 day', $end);
+        }
+
+        $schedule[] = [
+            'start'    => $start,
+            'end'      => $end,
+            'required' => (bool) $seg['required'],
+            'minutes'  => (int) $seg['minutes'],
+        ];
+        $prevEnd = $end;
     }
-    return [$start, $end];
+
+    return $schedule;
+}
+
+/** Ca có phần bắt buộc vắt qua nửa đêm (ca X, X1–X4, CTX…). */
+function shiftCrossesMidnight(array $def): bool
+{
+    foreach ($def['segments'] as $seg) {
+        if (!$seg['required']) {
+            continue;
+        }
+        if (strtotime('2000-01-01 ' . $seg['to']) <= strtotime('2000-01-01 ' . $seg['from'])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Biên cho phép quẹt sớm trước giờ vào / muộn sau giờ ra, tính bằng giây. */
+const SHIFT_PUNCH_GRACE = 4 * 3600;
+
+/**
+ * Cặp giờ vào/ra thực tế của một ngày công.
+ *
+ * Ca ngày: lấy thẳng lượt đầu và lượt cuối trong ngày.
+ *
+ * Ca đêm: một ngày công bắt đầu tối hôm nay và kết thúc rạng sáng hôm sau, trong khi
+ * zk_attendance_daily gom lượt quẹt theo ngày dương lịch. Nên:
+ *   - giờ VÀO  = lượt quẹt MUỘN NHẤT của hôm nay (lượt sớm trong ngày là giờ ra của ca đêm hôm trước)
+ *   - giờ RA   = lượt quẹt SỚM NHẤT của hôm sau
+ * Chỉ nhận nếu mốc đó rơi trong khung ca cộng biên SHIFT_PUNCH_GRACE — nếu không, người này
+ * không thực sự làm ca đó và ghép bừa sẽ ra số giờ vô lý.
+ *
+ * $windowStart/$windowEnd là khung của TOÀN BỘ ca kể cả chặng ngoài ca — xem computeShiftCell.
+ *
+ * @return array{in:int,out:?int,count:int}|null
+ */
+function resolveShiftPunch(bool $crossNight, int $windowStart, int $windowEnd, ?array $punch, ?array $punchNext): ?array
+{
+    if (!$crossNight) {
+        if ($punch === null) {
+            return null;
+        }
+        return [
+            'in'    => (int) strtotime((string) $punch['first_in']),
+            'out'   => (int) strtotime((string) $punch['last_out']),
+            'count' => (int) $punch['punch_count'],
+        ];
+    }
+
+    $in  = $punch     !== null ? (int) strtotime((string) $punch['last_out'])     : null;
+    $out = $punchNext !== null ? (int) strtotime((string) $punchNext['first_in']) : null;
+
+    if ($in !== null && ($in < $windowStart - SHIFT_PUNCH_GRACE || $in > $windowEnd)) {
+        $in = null;
+    }
+    if ($out !== null && ($out < $windowStart || $out > $windowEnd + SHIFT_PUNCH_GRACE)) {
+        $out = null;
+    }
+
+    if ($in === null && $out === null) {
+        return null;
+    }
+
+    // Thiếu một đầu -> coi như chỉ có 1 lượt quẹt, không đủ để tính công.
+    if ($in === null || $out === null) {
+        $only = $in ?? $out;
+        return ['in' => $only, 'out' => $only, 'count' => 1];
+    }
+
+    return ['in' => $in, 'out' => $out, 'count' => 2];
 }
 
 /**
@@ -36,19 +133,30 @@ function shiftSegmentBounds(string $date, array $segment): array
  * @param array|null $def     định nghĩa ca từ listShiftCatalog(), null nếu mã ca không có trong danh mục
  * @param array|null $punch   dòng zk_attendance_daily của ngày đó, null nếu không quẹt thẻ
  * @param bool       $tracked người này có lượt quẹt nào trong kỳ không — xem ghi chú ở 'untracked'
+ * @param array|null $punchNext dòng của NGÀY HÔM SAU, cần cho ca đêm (xem resolveShiftPunch)
  */
-function computeShiftCell(?array $shift, ?array $def, ?array $punch, string $date, bool $tracked = true): array
-{
+function computeShiftCell(
+    ?array $shift,
+    ?array $def,
+    ?array $punch,
+    string $date,
+    bool $tracked = true,
+    ?array $punchNext = null
+): array {
     $cell = [
-        'ban'     => $shift['ban'] ?? '',
-        'daytype' => $shift['daytype'] ?? '',
-        'status'  => 'none',
-        'std'     => 0,
-        'work'    => 0,
-        'late'    => 0,
-        'early'   => 0,
-        'ot'      => 0,
-        'night'   => $def['night'] ?? false,
+        'ban'         => $shift['ban'] ?? '',
+        'daytype'     => $shift['daytype'] ?? '',
+        'status'      => 'none',
+        'std'         => 0,
+        'work'        => 0,
+        'late'        => 0,
+        'early'       => 0,
+        'ot'          => 0,
+        'night'       => $def['night'] ?? false,
+        'cross_night' => false,
+        // Giờ vào/ra của ĐÚNG ngày công này — với ca đêm, giờ ra thuộc ngày dương lịch hôm sau.
+        'in'          => null,
+        'out'         => null,
     ];
 
     if ($shift === null) {
@@ -73,18 +181,42 @@ function computeShiftCell(?array $shift, ?array $def, ?array $punch, string $dat
 
     $cell['std'] = $isWorkday ? (int) $def['minutes'] : 0;
 
-    if ($punch === null) {
+    // Khung ca của ngày này — cần trước cả khi đọc giờ quẹt, vì ca đêm phải biết khung mới
+    // quyết định được lượt quẹt nào thuộc về ca nào.
+    //
+    // Khung NHẬN lượt quẹt phải tính cả chặng không bắt buộc: ca X chuẩn hết lúc 03:00 nhưng
+    // còn chặng ngoài ca tới 07:00, người làm hết chặng đó ra lúc ~07:00 — lấy biên theo chặng
+    // bắt buộc sẽ loại nhầm chính giờ ra thật.
+    $crossNight  = shiftCrossesMidnight($def);
+    $schedule    = shiftSchedule($date, $def['segments']);
+    $windowStart = $schedule[0]['start'];
+    $windowEnd   = $schedule[count($schedule) - 1]['end'];
+
+    $cell['cross_night'] = $crossNight;
+
+    $pair = resolveShiftPunch(
+        $crossNight,
+        (int) $windowStart,
+        (int) $windowEnd,
+        $punch,
+        $punchNext
+    );
+
+    if ($pair === null) {
         $cell['status'] = $isWorkday ? 'absent' : 'off';
         return $cell;
     }
 
-    if ((int) $punch['punch_count'] === 1) {
+    $cell['in']  = $pair['in'];
+    $cell['out'] = $pair['count'] > 1 ? $pair['out'] : null;
+
+    if ($pair['count'] === 1) {
         $cell['status'] = 'partial';
         return $cell;
     }
 
-    $firstIn = strtotime((string) $punch['first_in']);
-    $lastOut = strtotime((string) $punch['last_out']);
+    $firstIn = $pair['in'];
+    $lastOut = $pair['out'];
 
     // Ngày nghỉ theo lịch (thứ bảy / chủ nhật) mà vẫn có mặt -> toàn bộ tính tăng ca,
     // không xét trễ / sớm vì hôm đó không có giờ chuẩn nào để so.
@@ -97,17 +229,15 @@ function computeShiftCell(?array $shift, ?array $def, ?array $punch, string $dat
     $reqStart = null;
     $reqEnd   = null;
 
-    foreach ($def['segments'] as $seg) {
-        [$segStart, $segEnd] = shiftSegmentBounds($date, $seg);
-
-        $overlap = min($lastOut, $segEnd) - max($firstIn, $segStart);
+    foreach ($schedule as $seg) {
+        $overlap = min($lastOut, $seg['end']) - max($firstIn, $seg['start']);
         $minutes = $overlap > 0 ? intdiv($overlap, 60) : 0;
 
         if ($seg['required']) {
             // Chặng dài hơn WORKTIME khai báo thì lấy theo WORKTIME — đó mới là giờ được tính.
-            $cell['work'] += min($minutes, (int) $seg['minutes']);
-            $reqStart = $reqStart === null ? $segStart : min($reqStart, $segStart);
-            $reqEnd   = $reqEnd   === null ? $segEnd   : max($reqEnd,   $segEnd);
+            $cell['work'] += min($minutes, $seg['minutes']);
+            $reqStart = $reqStart === null ? $seg['start'] : min($reqStart, $seg['start']);
+            $reqEnd   = $reqEnd   === null ? $seg['end']   : max($reqEnd,   $seg['end']);
         } else {
             $cell['ot'] += $minutes;
         }
@@ -197,13 +327,21 @@ function resolveDailyGridListing(array $get): array
             $state['to']
         );
 
+        // Ca đêm của ngày cuối kỳ kết thúc vào rạng sáng ngày đầu kỳ sau -> phải nạp thêm 1 ngày,
+        // nếu không thì ngày cuối tháng của người làm ca đêm luôn bị coi là thiếu lượt quẹt.
+        $dayAfter = date('Y-m-d', strtotime($state['to'] . ' +1 day'));
+        $spill    = listTimesheetDaily(array_column($state['rows'], 'zk_userid'), $dayAfter, $dayAfter);
+
         foreach ($state['rows'] as $i => $row) {
             $code  = (string) $row['employee_code'];
-            $daily = $state['grid'][(int) $row['zk_userid']] ?? [];
+            $uid   = (int) $row['zk_userid'];
+            $daily = $state['grid'][$uid] ?? [];
             $cells = [];
 
             // Không có lượt quẹt nào cả kỳ -> không đủ căn cứ để kết luận vắng (xem computeShiftCell).
             $tracked = $daily !== [];
+
+            $daily += $spill[$uid] ?? [];
 
             foreach ($state['days'] as $day) {
                 $date  = $day['date'];
@@ -217,7 +355,8 @@ function resolveDailyGridListing(array $get): array
                     $catalog[$shift['ban']] ?? null,
                     $daily[$date] ?? null,
                     $date,
-                    $tracked
+                    $tracked,
+                    $daily[date('Y-m-d', strtotime($date . ' +1 day'))] ?? null
                 );
             }
 
