@@ -2,8 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Service: bảng công theo ngày, có tính công theo ca.
- * Dùng chung giữa daily-grid.php và daily-grid_data.php. Không in HTML.
+ * Service: bảng công dạng lịch (nhân viên × ngày), có tính công theo ca.
+ * Dùng chung cho daily-grid.php (ô ký hiệu) và timesheet.php (ô số giờ) cùng hai endpoint
+ * JSON của chúng — hai trang khác nhau ở cách trình bày, phép tính thì y hệt. Không in HTML.
  *
  * Ghép hai nguồn:
  *   - Giờ quẹt thẻ thực tế  <- zk_attendance_daily (HRM_AU2, đã đồng bộ từ ZKTime)
@@ -422,13 +423,13 @@ function summarizeShiftCells(array $cells): array
 }
 
 /**
- * State cho trang bảng công theo ngày.
+ * State cho các trang bảng công có tính ca.
  * Bổ sung vào state của resolveTimesheetListing():
  *   hasShift — kỳ này có phân ca hay không
  *   shifts   — [employee_code][work_date] => ô đã tính công
  *   rows[i]['shift_summary'] — số liệu cuối dòng của người đó
  */
-function resolveDailyGridListing(array $get): array
+function resolveShiftTimesheetListing(array $get): array
 {
     // Mặc định mở kỳ MỚI NHẤT CÒN PHÂN CA, không phải tháng hiện tại: kỳ không có ca chỉ hiện được
     // thời gian có mặt (quẹt đầu → quẹt cuối, trung bình 11 tiếng) — rất dễ đọc nhầm thành giờ công.

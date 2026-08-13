@@ -7,9 +7,9 @@ require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/AttendanceRepository.php';
 require APP_PATH . '/Repositories/ShiftRepository.php';
 require APP_PATH . '/Services/AttendanceQueryService.php';
-require APP_PATH . '/Services/DailyGridService.php';
+require APP_PATH . '/Services/ShiftTimesheetService.php';
 
-$data = resolveDailyGridListing($_GET);
+$data = resolveShiftTimesheetListing($_GET);
 
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
