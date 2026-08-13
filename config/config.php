@@ -17,6 +17,9 @@ $config = [
     'app' => [
         'name'     => 'HRM_AU',
         'per_page' => 25,
+        // Trần giờ làm mỗi tuần, tính cả giờ công lẫn tăng ca. Vượt mức này thì bảng công
+        // đánh dấu để bố trí nghỉ bù (thường là cho nghỉ thứ bảy).
+        'max_week_hours' => 66,
     ],
     // Mã pháp nhân (LTD_ID) thuộc Việt Nam — mặc định danh sách chỉ hiện các đơn vị này.
     'vn_ltd_ids' => ['30', '32', '64'],

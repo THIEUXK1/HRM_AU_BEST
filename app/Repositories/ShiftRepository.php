@@ -160,11 +160,6 @@ function listShiftAssignments(array $codes, string $from, string $to): array
         return [];
     }
 
-    $table = shiftCalendarTable(substr($from, 0, 7));
-    if ($table === null) {
-        return [];
-    }
-
     // pdo_sqlsrv không cho tái dùng placeholder -> mỗi mã một tên riêng.
     $params = [':from' => $from, ':to' => $to];
     $ph     = [];
@@ -172,21 +167,33 @@ function listShiftAssignments(array $codes, string $from, string $to): array
         $ph[]             = ":c{$i}";
         $params[":c{$i}"] = (string) $code;
     }
-
-    $sql = "SELECT HR_HR_GH, WORK_DATE, DEF_BAN_ID, DEF_WORK_DAYTYPE
-              FROM dbo.{$table}
-             WHERE WORK_DATE >= :from AND WORK_DATE <= :to
-               AND HR_HR_GH IN (" . implode(',', $ph) . ')';
-
-    $stmt = dbHrms()->prepare($sql);
-    $stmt->execute($params);
+    $in = implode(',', $ph);
 
     $map = [];
-    foreach ($stmt->fetchAll() as $r) {
-        $map[(string) $r['HR_HR_GH']][substr((string) $r['WORK_DATE'], 0, 10)] = [
-            'ban'     => (string) $r['DEF_BAN_ID'],
-            'daytype' => (string) $r['DEF_WORK_DAYTYPE'],
-        ];
+
+    // Lịch chia theo năm, mà khoảng cần lấy có thể vắt qua giao thừa (tuần đầu tháng 1) -> quét
+    // từng năm trong khoảng, bảng năm nào không có thì bỏ qua.
+    for ($year = (int) substr($from, 0, 4); $year <= (int) substr($to, 0, 4); $year++) {
+        $table = shiftCalendarTable($year . '-01');
+        if ($table === null) {
+            continue;
+        }
+
+        $sql = "SELECT HR_HR_GH, WORK_DATE, DEF_BAN_ID, DEF_WORK_DAYTYPE
+                  FROM dbo.{$table}
+                 WHERE WORK_DATE >= :from AND WORK_DATE <= :to
+                   AND HR_HR_GH IN ({$in})";
+
+        $stmt = dbHrms()->prepare($sql);
+        $stmt->execute($params);
+
+        foreach ($stmt->fetchAll() as $r) {
+            $map[(string) $r['HR_HR_GH']][substr((string) $r['WORK_DATE'], 0, 10)] = [
+                'ban'     => (string) $r['DEF_BAN_ID'],
+                'daytype' => (string) $r['DEF_WORK_DAYTYPE'],
+            ];
+        }
     }
+
     return $map;
 }

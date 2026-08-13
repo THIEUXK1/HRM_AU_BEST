@@ -220,9 +220,20 @@ function computeShiftCell(
 
     // Ngày nghỉ theo lịch (thứ bảy / chủ nhật) mà vẫn có mặt -> toàn bộ tính tăng ca,
     // không xét trễ / sớm vì hôm đó không có giờ chuẩn nào để so.
+    //
+    // Vẫn cắt theo từng chặng của ca chứ không lấy trọn khoảng vào–ra: nghỉ giữa ca ngày nghỉ
+    // cũng là nghỉ. Lấy trọn khoảng sẽ thổi phồng tăng ca thêm ~1 tiếng mỗi ngày cuối tuần,
+    // đủ để đẩy nhầm một tuần qua trần giờ.
     if (!$isWorkday) {
         $cell['status'] = 'weekend-work';
-        $cell['ot']     = max(0, intdiv($lastOut - $firstIn, 60));
+
+        foreach ($schedule as $seg) {
+            $overlap = min($lastOut, $seg['end']) - max($firstIn, $seg['start']);
+            if ($overlap > 0) {
+                $cell['ot'] += min(intdiv($overlap, 60), $seg['minutes']);
+            }
+        }
+
         return $cell;
     }
 
@@ -303,6 +314,63 @@ function shiftHoursLabel(array $def): string
     return $required[0]['from'] . '–' . $required[count($required) - 1]['to'];
 }
 
+/**
+ * Gom giờ làm theo TUẦN (thứ hai → chủ nhật) và soi tuần nào vượt trần.
+ *
+ * Giờ tuần = giờ công + tăng ca, vì trần theo luật tính trên tổng thời gian làm việc thực tế.
+ * Tuần được gom theo tuần ISO nên tuần vắt qua hai tháng vẫn cộng đủ — muốn vậy thì $cells
+ * phải chứa cả các ngày sát ngoài kỳ (xem resolveDailyGridListing).
+ *
+ * Với tuần vượt trần, tính luôn "bỏ thứ bảy thì còn bao nhiêu" — đó là cách bố trí nghỉ bù
+ * thường dùng nhất, nhưng không phải lúc nào cũng đủ nên phải cho thấy con số.
+ *
+ * @return array{over:int, weeks:array<string,array{from:string,to:string,total:int,sat:int,sat_dates:list<string>,over:bool}>}
+ */
+function summarizeWeeks(array $cells, int $limitMinutes): array
+{
+    $weeks = [];
+
+    foreach ($cells as $date => $c) {
+        $total = $c['work'] + $c['ot'];
+        if ($total <= 0) {
+            continue;
+        }
+
+        $ts  = strtotime($date);
+        $key = date('o-W', $ts);
+
+        if (!isset($weeks[$key])) {
+            $monday = date('Y-m-d', strtotime('monday this week', $ts));
+            $weeks[$key] = [
+                'from'      => $monday,
+                'to'        => date('Y-m-d', strtotime($monday . ' +6 days')),
+                'total'     => 0,
+                'sat'       => 0,
+                'sat_dates' => [],
+                'over'      => false,
+            ];
+        }
+
+        $weeks[$key]['total'] += $total;
+
+        if (date('N', $ts) === '6') {
+            $weeks[$key]['sat']        += $total;
+            $weeks[$key]['sat_dates'][] = $date;
+        }
+    }
+
+    $over = 0;
+    foreach ($weeks as $key => $w) {
+        if ($w['total'] > $limitMinutes) {
+            $weeks[$key]['over'] = true;
+            $over++;
+        }
+    }
+
+    ksort($weeks);
+    return ['over' => $over, 'weeks' => $weeks];
+}
+
 /** Cộng dồn các ô trong tháng của một người thành số liệu cuối dòng. */
 function summarizeShiftCells(array $cells): array
 {
@@ -368,6 +436,9 @@ function resolveDailyGridListing(array $get): array
     // Các ca thực sự xuất hiện trên trang này — chú thích phải giải nghĩa đúng những chữ đang hiện,
     // không thể chỉ lấy một mã làm ví dụ vì mỗi người một ca khác nhau.
     $state['shiftLegend'] = [];
+    // [employee_code][tuần ISO] => giờ tuần, để đánh dấu tuần vượt trần.
+    $state['weeks']          = [];
+    $state['weekLimitHours'] = (int) ($GLOBALS['config']['app']['max_week_hours'] ?? 66);
 
     if ($state['error'] || !$state['rows']) {
         return $state;
@@ -379,30 +450,38 @@ function resolveDailyGridListing(array $get): array
         }
 
         $catalog = listShiftCatalog();
-        $assign  = listShiftAssignments(
-            array_column($state['rows'], 'employee_code'),
-            $state['from'],
-            $state['to']
-        );
 
-        // Ca đêm của ngày cuối kỳ kết thúc vào rạng sáng ngày đầu kỳ sau -> phải nạp thêm 1 ngày,
-        // nếu không thì ngày cuối tháng của người làm ca đêm luôn bị coi là thiếu lượt quẹt.
-        $dayAfter = date('Y-m-d', strtotime($state['to'] . ' +1 day'));
-        $spill    = listTimesheetDaily(array_column($state['rows'], 'zk_userid'), $dayAfter, $dayAfter);
+        // Nới khoảng lấy dữ liệu ra trọn tuần: tuần đầu và tuần cuối kỳ thường vắt sang tháng
+        // liền kề, cắt cụt thì giờ tuần thiếu và tuần vượt trần sẽ lọt lưới. Thêm 1 ngày ở đuôi
+        // cho ca đêm của ngày cuối (giờ ra rơi sang hôm sau).
+        $rangeFrom = date('Y-m-d', strtotime('monday this week', strtotime($state['from'])));
+        $rangeTo   = date('Y-m-d', strtotime('sunday this week', strtotime($state['to'])));
+        $punchTo   = date('Y-m-d', strtotime($rangeTo . ' +1 day'));
+
+        $codes = array_column($state['rows'], 'employee_code');
+        $uids  = array_column($state['rows'], 'zk_userid');
+
+        $assign = listShiftAssignments($codes, $rangeFrom, $rangeTo);
+        $punches = listTimesheetDaily($uids, $rangeFrom, $punchTo);
+
+        $limitMinutes = (int) $state['weekLimitHours'] * 60;
+
+        // Ngày cần dựng ô: trọn các tuần chạm vào kỳ, không chỉ các ngày hiện trên bảng.
+        $rangeDates = [];
+        for ($ts = strtotime($rangeFrom); $ts <= strtotime($rangeTo); $ts = strtotime('+1 day', $ts)) {
+            $rangeDates[] = date('Y-m-d', $ts);
+        }
 
         foreach ($state['rows'] as $i => $row) {
             $code  = (string) $row['employee_code'];
             $uid   = (int) $row['zk_userid'];
-            $daily = $state['grid'][$uid] ?? [];
+            $daily = $punches[$uid] ?? [];
             $cells = [];
 
-            // Không có lượt quẹt nào cả kỳ -> không đủ căn cứ để kết luận vắng (xem computeShiftCell).
-            $tracked = $daily !== [];
+            // Không có lượt quẹt nào trong kỳ -> không đủ căn cứ để kết luận vắng (xem computeShiftCell).
+            $tracked = ($state['grid'][$uid] ?? []) !== [];
 
-            $daily += $spill[$uid] ?? [];
-
-            foreach ($state['days'] as $day) {
-                $date  = $day['date'];
+            foreach ($rangeDates as $date) {
                 $shift = $assign[$code][$date] ?? null;
                 if ($shift === null) {
                     continue;
@@ -418,8 +497,20 @@ function resolveDailyGridListing(array $get): array
                 );
             }
 
-            $state['shifts'][$code]             = $cells;
-            $state['rows'][$i]['shift_summary'] = summarizeShiftCells($cells);
+            $weekly = summarizeWeeks($cells, $limitMinutes);
+
+            $state['shifts'][$code] = $cells;
+            $state['weeks'][$code]  = $weekly['weeks'];
+
+            // Số liệu cuối dòng chỉ tính các ngày THUỘC KỲ đang xem — ngày mượn của tháng liền kề
+            // chỉ để cộng đủ giờ tuần, không được cộng vào công của tháng này.
+            $inMonth = array_intersect_key($cells, array_flip(array_column($state['days'], 'date')));
+
+            $summary                = summarizeShiftCells($inMonth);
+            $summary['weeks_over']  = $weekly['over'];
+            $state['rows'][$i]['shift_summary'] = $summary;
+
+            $cells = $inMonth;
 
             foreach ($cells as $c) {
                 $ban = $c['ban'];
