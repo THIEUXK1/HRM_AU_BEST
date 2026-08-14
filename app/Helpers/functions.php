@@ -58,6 +58,19 @@ function detailRow(string $label, ?string $value): void
        . '<div class="detail-value">' . (e($value) ?: '—') . '</div></div>';
 }
 
+/**
+ * Lọc tham số "next" của trang đăng nhập về một đường dẫn nội bộ an toàn.
+ * Chặn open redirect: bỏ mọi giá trị có scheme (http://…) hoặc bắt đầu bằng "//".
+ */
+function safeNextUrl(string $next): string
+{
+    $next = ltrim($next, '/');
+    if ($next === '' || str_contains($next, '://') || str_starts_with($next, '/')) {
+        return '';
+    }
+    return $next;
+}
+
 /** Link đổi cột sắp xếp (bấm lại để đảo chiều). */
 function sortLink(string $key, string $label, array $f): string
 {

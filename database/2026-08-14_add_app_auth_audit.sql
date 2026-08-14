@@ -19,6 +19,12 @@
 USE HRM_AU2;
 GO
 
+/* sqlcmd mac dinh QUOTED_IDENTIFIER OFF -> tao filtered index (muc 4.2) se loi 1934.
+   Bat tuong minh de chay bang sqlcmd hay SSMS deu cho ket qua giong nhau. */
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
 SELECT ton_tai_app_users       = OBJECT_ID('dbo.app_users'),
        ton_tai_app_access_logs = OBJECT_ID('dbo.app_access_logs');
 GO

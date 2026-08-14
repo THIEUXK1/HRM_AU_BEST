@@ -27,7 +27,9 @@
 | # | Blocker | Ảnh hưởng | Cần ai quyết |
 |---|---|---|---|
 | B1 | Mật khẩu `sa` **vẫn nằm trong lịch sử git** (commit `a9aed19`). Đã dọn khỏi `config/config.php` (chuyển sang `config/config.local.php`, đã gitignore) nhưng xoá file không xoá được lịch sử | Lộ credential toàn quyền SQL Server nếu repo được push đi đâu đó | Chủ dự án — **đổi mật khẩu `sa`**, và xin tài khoản DB **chỉ đọc** riêng cho app |
-| B2 | Chưa có cơ chế xác thực người dùng | Chặn Phase 3 (xuất dữ liệu) | Chủ dự án — chọn hướng: AD/LDAP nội bộ hay bảng user riêng |
+| B2 | ~~Chưa có cơ chế xác thực người dùng~~ — **đã xong 2026-08-14**: bảng `app_users` + session PHP, mọi entry point gọi `requireAuth()` | — | Đã quyết: bảng user riêng, không AD/LDAP |
+| B4 | SQL login riêng `hrm_au_app` đã có script (`database/2026-08-14_create_app_sql_login.sql`) nhưng **chưa chạy** — app vẫn kết nối bằng `sa` (`sysadmin = 1`) | Ứng dụng bị chiếm quyền = toàn quyền cả SQL Server | Chủ dự án — chạy script, đổi `config.local.php`, rồi đổi mật khẩu `sa` (khép luôn B1) |
+| B5 | Chỉ có 1 tài khoản `admin` với mật khẩu tạm trong migration; chưa có UI tạo tài khoản cho người khác | Chưa giao được cho nhiều người dùng | Chủ dự án — quyết cần trang quản trị tài khoản hay tạo tay bằng SQL |
 | B3 | Không có DB staging | Mọi thao tác dev chạy trên `10.0.60.33/HRM_AU2` thật | Chủ dự án / IT hạ tầng |
 
 ## 4. Nhật ký quyết định (Decision Log)
@@ -36,6 +38,11 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-14 | **Ứng dụng chuyển từ chỉ-đọc sang có ghi**, giới hạn ở 2 bảng tiền tố `app_` (`app_users`, `app_access_logs`) | Đăng nhập và nhật ký truy cập buộc phải có chỗ ghi; ghi vào bảng `hrms_*` sẽ bị job 06:00 ghi đè | Ranh giới mới: bảng `hrms_*`/`zk_*` vẫn tuyệt đối chỉ đọc. Script `create_app_sql_login.sql` DENY ghi lên chúng ở cấp CSDL, không tin vào code |
+| 2026-08-14 | Xác thực bằng **bảng user riêng + session PHP**, không AD/LDAP | Không thêm phụ thuộc (ext ldap, cấu hình domain); giữ "copy là chạy" | Mật khẩu quản lý thủ công; khoá tạm 15 phút sau 5 lần sai; phiên hết hạn sau 60 phút không thao tác (`config['auth']`) |
+| 2026-08-14 | `AuthService.php` **tự `require_once` 2 repository của nó**, khác thông lệ entry point tự nạp đủ | Mọi entry point đều cần nó; bắt khai báo 3 dòng ở 14 file thì sót là chuyện sớm muộn — mà sót ở đây nghĩa là một trang không được bảo vệ | Ngoại lệ có chủ ý, chỉ áp dụng cho AuthService |
+| 2026-08-14 | Nhật ký ghi ở **shutdown function**, endpoint AJAX cũng ghi | Cần `row_count` — chỉ biết sau khi truy vấn xong. AJAX là đường lấy dữ liệu thật, bỏ qua thì nhật ký vô nghĩa | Mỗi request tốn thêm 1 INSERT. Lỗi ghi log bị nuốt (`try/catch` rỗng) để không làm hỏng trang đang xem — đánh đổi có chủ ý |
+| 2026-08-14 | `registerFailedLogin()` **nội suy** `AUTH_MAX_FAILED`/`AUTH_LOCK_MINUTES` sau khi ép `(int)`, không dùng placeholder | `pdo_sqlsrv` gửi tham số dạng nvarchar → `DATEADD` báo lỗi "Argument data type nvarchar is invalid for argument 2" | Ràng buộc kỹ thuật mới: tham số là **số** cho hàm ngày tháng của SQL Server thì phải ép `(int)` rồi nội suy, hoặc `CAST(:p AS int)` |
 | 2026-08-13 | **Chuyển toàn bộ entry point + `assets/` vào `public/`**, đặt `public/` làm document root | 9 file `.php` nằm trần ở gốc dự án gây rối mắt; đồng thời `app/`, `config/`, `database/` đang lộ ra web | URL đổi sang `hrm_au.test/…` — Laragon tự sinh vhost khi thấy `public/` (dự án `HRM` bên cạnh đã vậy). Entry point đổi sang `require dirname(__DIR__) . '/bootstrap.php'`. **Cần bấm Laragon → Reload một lần** |
 | 2026-08-13 | **Tái cấu trúc sang phân lớp `app/`** (Repositories / Services / Views / Helpers / Support) + `config/` + `bootstrap.php`; xoá `src/` và `includes/` | Code UI và business logic bị trộn lẫn: SQL và view lẫn trong `src/`, hàm `row()` khai báo giữa `employee.php`, khối `<script>` 160 dòng nhúng biến PHP nằm trong `employees.php` | **Giữ nguyên URL** (entry point vẫn ở root, không cần đổi docroot Laragon). Thêm helper `view()`/`renderToString()`. JS tách ra `assets/employees.js`, nhận trạng thái qua `data-*`. Đã lint sạch + smoke test 5 trang với dữ liệu thật |
 | 2026-08-13 | Không nhúng biến PHP vào JavaScript | JS nhúng PHP thì không cache được, không tách file được, và trộn hai tầng | Trạng thái đầu vào truyền qua `data-*` attribute, JS đọc bằng `dataset` |
@@ -53,3 +60,8 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
   [phase1-core-features.md](phase1-core-features.md) mục "Kiểm thử tay".
 - `config.local.php` **không có trong repo** (đã gitignore). Máy mới cần tạo lại nếu muốn
   ghi đè cấu hình kết nối.
+- **Trang mới cần đăng nhập** → entry point phải có `require APP_PATH . '/Services/AuthService.php';`
+  rồi `$user = requireAuth();` (endpoint `*_data.php` dùng `requireAuth(true)` để trả JSON 401),
+  và truyền `'user' => $user` cho `layouts/header` thì mới hiện chip người dùng + nút đăng xuất.
+  Trang trả về nhiều dữ liệu nhân sự thì gọi thêm `auditRows(count($data['rows']))`.
+- Tài khoản đầu tiên: `admin` / `HrmAu@2026-doi-ngay` — **phải đổi** tại `account.php`.

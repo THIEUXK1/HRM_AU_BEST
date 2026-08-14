@@ -4,6 +4,9 @@ $pageTitle = $pageTitle ?? 'Trang chủ';
 $bodyClass = $bodyClass ?? '';
 $current   = basename($_SERVER['SCRIPT_NAME'], '.php');
 
+// Entry point truyền vào từ requireAuth(); mảng rỗng chỉ xảy ra ở trang không cần đăng nhập.
+$user = $user ?? [];
+
 $menu = [
     'index'     => ['label' => 'Tổng quan',       'icon' => '▦'],
     'employees'  => ['label' => 'Danh sách nhân viên', 'icon' => '👥'],
@@ -12,6 +15,11 @@ $menu = [
     'daily-grid' => ['label' => 'Bảng công theo ngày', 'icon' => '📋'],
     'sync-logs'  => ['label' => 'Log đồng bộ',     'icon' => '🔄'],
 ];
+
+// Nhật ký truy cập chứa dấu vết của mọi người dùng -> chỉ quản trị viên thấy mục này.
+if (($user['role'] ?? '') === 'admin') {
+    $menu['access-logs'] = ['label' => 'Nhật ký truy cập', 'icon' => '🛡'];
+}
 ?>
 <!doctype html>
 <html lang="vi">
@@ -55,7 +63,15 @@ if (localStorage.getItem('sidebarCollapsed') === '1') {
     <main class="main">
         <header class="topbar">
             <h1><?= e($pageTitle) ?></h1>
-            <div class="topbar-meta"><?= date('d/m/Y H:i') ?></div>
+            <div class="topbar-meta">
+                <span><?= date('d/m/Y H:i') ?></span>
+                <?php if ($user): ?>
+                    <a class="user-chip" href="account.php" title="Tài khoản của tôi">
+                        <?= e($user['full_name'] ?: $user['username']) ?>
+                    </a>
+                    <a class="btn btn-ghost btn-sm" href="logout.php">Đăng xuất</a>
+                <?php endif; ?>
+            </div>
         </header>
 
         <div class="content">

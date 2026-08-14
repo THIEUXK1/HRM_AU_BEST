@@ -5,6 +5,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 require APP_PATH . '/Repositories/EmployeeRepository.php';
+require APP_PATH . '/Services/AuthService.php';
+
+$user = requireAuth();
 
 try {
     $stats     = dashboardStats();
@@ -17,6 +20,6 @@ try {
     $lastSync = null;
 }
 
-view('layouts/header', ['pageTitle' => 'Tổng quan']);
+view('layouts/header', ['pageTitle' => 'Tổng quan', 'user' => $user]);
 view('dashboard/index', compact('stats', 'companies', 'lastSync', 'error'));
 view('layouts/footer');

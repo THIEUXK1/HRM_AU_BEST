@@ -21,6 +21,12 @@ $config = [
         // đánh dấu để bố trí nghỉ bù (thường là cho nghỉ thứ bảy).
         'max_week_hours' => 66,
     ],
+    'auth' => [
+        // Tên cookie riêng để không đụng session của ứng dụng khác chạy chung Laragon.
+        'session_name' => 'HRMAUSESS',
+        // Không thao tác quá số phút này thì phải đăng nhập lại — máy dùng chung ở văn phòng.
+        'idle_minutes' => 60,
+    ],
     // Mã pháp nhân (LTD_ID) thuộc Việt Nam — mặc định danh sách chỉ hiện các đơn vị này.
     'vn_ltd_ids' => ['30', '32', '64'],
 ];

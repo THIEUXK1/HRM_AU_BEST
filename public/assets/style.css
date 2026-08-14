@@ -395,6 +395,43 @@ body.is-legend-hidden .dg-when-hidden { display: inline; }
     background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; font-size: 13px;
 }
 .alert-error { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+.alert-ok    { background: #dcfce7; border-color: #86efac; color: #166534; }
+
+/* ---------- Đăng nhập & tài khoản ---------- */
+/* Ô mật khẩu / ngày dùng chung diện mạo với ô text đã khai báo ở trên. */
+input[type=password], input[type=date] {
+    padding: 7px 10px; border: 1px solid #d1d9e2; border-radius: 7px;
+    font-size: 14px; font-family: inherit; background: #fff; min-width: 150px;
+}
+input[type=password]:focus, input[type=date]:focus {
+    outline: 2px solid #93c5fd; outline-offset: -1px; border-color: #2563eb;
+}
+
+body.page-auth {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; background: #f1f5f9;
+}
+.auth-box {
+    width: 360px; max-width: calc(100% - 32px); padding: 28px;
+    background: #fff; border: 1px solid #e3e8ef; border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
+}
+.auth-brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
+.auth-sub   { margin: 6px 0 20px; font-size: 13px; color: #6b7280; }
+.auth-form  { display: flex; flex-direction: column; gap: 14px; }
+.auth-form .field { display: flex; flex-direction: column; gap: 5px; }
+.auth-form input { min-width: 0; }
+.auth-form .btn { margin-top: 4px; }
+.auth-form-inline { max-width: 340px; }
+.auth-note { margin: 18px 0 0; font-size: 12px; color: #94a3b8; }
+
+.topbar-meta { display: flex; align-items: center; gap: 12px; }
+.user-chip {
+    padding: 4px 10px; border-radius: 999px; background: #eef2ff;
+    color: #3730a3; font-size: 12px; font-weight: 600; text-decoration: none;
+}
+.user-chip:hover { background: #e0e7ff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
 
 @media (max-width: 720px) {
     .layout { flex-direction: column; }

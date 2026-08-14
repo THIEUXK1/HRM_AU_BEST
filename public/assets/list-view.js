@@ -69,8 +69,13 @@
 
     function load(qs, push) {
         fetch(endpoint + (qs ? '?' + qs : ''), { credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                // Phiên đăng nhập hết hạn giữa chừng — về trang đăng nhập thay vì đổ JSON lỗi vào panel.
+                if (r.status === 401) { location.href = 'login.php'; return null; }
+                return r.json();
+            })
             .then(function (data) {
+                if (!data) { return; }
                 var focused = captureFocus();
                 panel.innerHTML = data.html;
                 restoreFocus(focused);

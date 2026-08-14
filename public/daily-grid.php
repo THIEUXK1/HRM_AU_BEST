@@ -8,9 +8,13 @@ require APP_PATH . '/Repositories/AttendanceRepository.php';
 require APP_PATH . '/Repositories/ShiftRepository.php';
 require APP_PATH . '/Services/AttendanceQueryService.php';
 require APP_PATH . '/Services/ShiftTimesheetService.php';
+require APP_PATH . '/Services/AuthService.php';
+
+$user = requireAuth();
 
 $data = resolveShiftTimesheetListing($_GET);
+auditRows(count($data['rows']));
 
-view('layouts/header', ['pageTitle' => 'Bảng công theo ngày', 'bodyClass' => 'page-fit']);
+view('layouts/header', ['pageTitle' => 'Bảng công theo ngày', 'bodyClass' => 'page-fit', 'user' => $user]);
 view('dailygrid/index', $data);
 view('layouts/footer', ['scripts' => ['list-view.js', 'daily-grid.js']]);
