@@ -1,6 +1,11 @@
 # Quy trình làm việc & kiến trúc
 
-## 1. Kiến trúc tổng thể
+> ⚠️ **Dự án đang chuyển từ PHP sang Go.** Viết code Go thì đọc
+> [`go-architecture.md`](go-architecture.md) trước — file đó thay thế phần mô tả thư mục và
+> mẫu entry point dưới đây. Các mục **Git Flow**, **Quy trình cho mỗi thay đổi** và
+> **Khi nào dùng subagent nào** vẫn áp dụng cho cả hai bản.
+
+## 1. Kiến trúc tổng thể (bản PHP — đang được thay thế)
 
 Ứng dụng là **PHP thuần, kiểu "page-based"** — mỗi file `.php` trong `public/` là một
 trang/endpoint. Không MVC framework, không router, không container. Nhưng **vẫn phân lớp

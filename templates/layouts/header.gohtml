@@ -1,0 +1,58 @@
+{{/*
+    Nửa trên của layout chung. Cần: .Layout (view.Layout) và .Menu (đã lọc theo quyền).
+    Trang tự gọi header rồi footer, y như view('layouts/header') bên bản PHP.
+*/}}
+{{define "layouts/header"}}
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Layout.PageTitle}} · {{.Layout.AppName}}</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body{{if .Layout.BodyClass}} class="{{.Layout.BodyClass}}"{{end}}>
+<script>
+/* Đọc trạng thái thu gọn menu trước khi vẽ trang, tránh nháy sidebar rộng rồi mới co lại. */
+if (localStorage.getItem('sidebarCollapsed') === '1') {
+    document.documentElement.classList.add('sidebar-collapsed');
+}
+</script>
+
+<div class="layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark">BP</span>
+            <span class="brand-text">{{.Layout.AppName}}</span>
+            <button type="button" class="sidebar-toggle" id="sidebarToggle" title="Thu gọn menu" aria-label="Thu gọn menu">‹</button>
+        </div>
+
+        <nav class="nav">
+            {{range .Menu}}
+            <a class="nav-item{{if eq $.Layout.Current .Path}} is-active{{end}}" href="{{.Path}}" title="{{.Label}}">
+                <span class="nav-icon">{{.Icon}}</span>
+                <span class="nav-label">{{.Label}}</span>
+            </a>
+            {{end}}
+        </nav>
+
+        <div class="sidebar-foot">
+            <div class="muted-sm">Nguồn dữ liệu</div>
+            <div class="mono-sm">HRMS → HRM_AU2</div>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <h1>{{.Layout.PageTitle}}</h1>
+            <div class="topbar-meta">
+                <span>{{.Layout.NowText}}</span>
+                {{with .User}}
+                <a class="user-chip" href="/account" title="Tài khoản của tôi">{{.DisplayName}}</a>
+                <a class="btn btn-ghost btn-sm" href="/logout">Đăng xuất</a>
+                {{end}}
+            </div>
+        </header>
+
+        <div class="content">
+{{end}}

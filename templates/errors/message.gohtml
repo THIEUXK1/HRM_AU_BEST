@@ -1,0 +1,6 @@
+{{/* Trang thông báo dùng chung: lỗi, không có quyền, chưa chuyển đổi. Cần: .Message */}}
+{{define "errors/message"}}
+{{template "layouts/header" .}}
+<div class="alert">{{.Message}}</div>
+{{template "layouts/footer" .}}
+{{end}}

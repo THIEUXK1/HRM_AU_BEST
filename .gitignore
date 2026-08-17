@@ -1,4 +1,9 @@
 config/config.local.php
 config.local.php
+config/config.local.json
 *.log
 .DS_Store
+
+# Binary build ra từ mã Go
+/hrm_au
+/hrm_au.exe

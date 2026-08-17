@@ -3,7 +3,7 @@
 > **Cách dùng:** cập nhật file này ở **cuối mỗi phiên làm việc**. Đây là nơi đọc đầu tiên khi
 > bắt đầu phiên mới để biết đang dở việc gì. Giữ ngắn — việc đã xong lâu thì gộp thành 1 dòng.
 
-**Cập nhật lần cuối:** 2026-08-13
+**Cập nhật lần cuối:** 2026-08-17
 
 ---
 
@@ -11,16 +11,15 @@
 
 | Mục | Nội dung |
 |---|---|
-| **Phase hiện tại** | Phase 1 — tính năng cốt lõi (đã xong phần chính) |
-| **Task đang mở** | Không có task code nào đang dở. Vừa hoàn tất: (1) thiết lập `.claude/` (plans + rules + agents); (2) **tái cấu trúc thư mục** sang phân lớp `app/` — xem Decision Log dòng đầu. |
-| **Việc tiếp theo đề xuất** | Phase 2 — xác thực & phân quyền (xem lý do ưu tiên ở [00-master-plan.md](00-master-plan.md) mục 4) |
+| **Phase hiện tại** | **Chuyển toàn bộ dự án từ PHP sang Go** — xem [`rules/go-architecture.md`](../rules/go-architecture.md) |
+| **Task đang mở** | Đã dựng xong khung Go + port trang mẫu (đăng nhập, tài khoản, danh sách nhân viên, chi tiết nhân viên). Còn 6 trang chưa port: tổng quan, chấm công, bảng công tháng, bảng công theo ngày, log đồng bộ, nhật ký truy cập |
+| **Việc tiếp theo đề xuất** | Port nốt 6 trang còn lại theo đúng khuôn của `employees` (repository → service → handler → template), rồi mới xoá PHP |
 
 ## 2. Trạng thái repo
 
-- Nhánh: `main`
-- Commit gần nhất: `a9aed19 — Initial commit: HRM_AU`
-- Lịch sử git chỉ có **1 commit**; chưa áp dụng nhánh feature. Từ nay theo
-  [`rules/architecture-workflow.md`](../rules/architecture-workflow.md).
+- Nhánh: `feat/chuyen-sang-go` (tách từ `feat/dang-nhap-va-nhat-ky`)
+- Bản PHP **vẫn nguyên vẹn** và vẫn chạy trên Laragon; bản Go chạy song song ở cổng 8080
+- Chưa xoá file PHP nào — lý do ở [`rules/go-architecture.md`](../rules/go-architecture.md) mục 5
 
 ## 3. Blockers
 
@@ -31,6 +30,8 @@
 | B4 | ~~SQL login riêng~~ — **đã xong 2026-08-14**: app chạy bằng `hrm_au_app` (`sysadmin = 0`), đã kiểm chứng không ghi được vào `hrms_*`/`zk_*`, không mở được CSDL khác | — | Mật khẩu nằm ở `config/config.local.php` (đã gitignore) |
 | B5 | Chỉ có 1 tài khoản `admin` với mật khẩu tạm trong migration; chưa có UI tạo tài khoản cho người khác | Chưa giao được cho nhiều người dùng | Chủ dự án — quyết cần trang quản trị tài khoản hay tạo tay bằng SQL |
 | B3 | Không có DB staging | Mọi thao tác dev chạy trên `10.0.60.33/HRM_AU2` thật | Chủ dự án / IT hạ tầng |
+| B6 | **Phân ca HRMS thực chất dừng ở 2025-04**, không phải 2026-01. Số ca khác nhau trong `KQ_CALENDAR_2025` tụt từ 17–20 (T1–T4) xuống **2** (T9–T12) — nửa cuối 2025 gần như cả 4.101 người bị đổ về ca `H`. `KQ_CALENDAR_2026`/`_2027`: 0 dòng | Bảng công 05–12/2025 **trông như có ca nhưng số liệu sai** với người làm ca đêm/ca V — nguy hiểm hơn kỳ trống vì không có cảnh báo nào | Chủ dự án — khi đồng bộ 2026 thì đồng bộ lại luôn 05–12/2025 |
+| B7 | Ngày lễ chưa xử lý: `DEF_KQ_HOLIDAY_SETUP` dòng mới nhất là **2025-04-07**, không có lễ 2026 | Ngày lễ bị tính như ngày làm việc → đếm thành vắng | Chủ dự án — quyết nguồn ngày lễ (đồng bộ từ HRMS hay bảng `app_holidays` riêng) |
 
 ## 4. Nhật ký quyết định (Decision Log)
 
@@ -38,6 +39,13 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-17 | **Viết lại toàn bộ ứng dụng bằng Go**, giữ nguyên mô hình fragment + AJAX hiện có | Chủ dự án chốt đổi ngôn ngữ. Giữ mô hình fragment thì `list-view.js`, `style.css` và toàn bộ cách `data-*` không phải sửa — dịch 1-1 từng lớp, ít rủi ro nhất | Ràng buộc "không thêm phụ thuộc" nới ra **đúng 2 gói**: `go-mssqldb` (stdlib không có driver SQL Server) và `x/crypto/bcrypt` (đọc hash `$2y$` do PHP sinh). Đổi lại "copy là chạy" mạnh hơn: một file `.exe` đã nhúng template + asset, không cần Laragon |
+| 2026-08-17 | **Phiên đăng nhập giữ trong bộ nhớ tiến trình**, không dùng bảng session hay Redis | Vài chục người dùng trong LAN; thêm hạ tầng chỉ để giữ phiên là quá đắt | **Khởi động lại `hrm_au.exe` là mọi người phải đăng nhập lại.** Nếu sau này chạy nhiều tiến trình / có load balancer thì phải đổi cách lưu phiên |
+| 2026-08-17 | Bản Go dùng **một tham số `@q` cho cả 3 vế `LIKE`**, không tách `q1/q2/q3` như bản PHP | Ràng buộc tách placeholder là của `pdo_sqlsrv`; `go-mssqldb` gửi qua `sp_executesql` nên tái dùng thoải mái | Đừng chép máy móc quy tắc `:q1/:q2/:q3` sang code Go. Ràng buộc cũ **vẫn đúng** cho phần PHP còn lại |
+| 2026-08-17 | Nhật ký truy cập ghi từ **giá trị handler trả về** (`rowCount`, `targetCode`), bỏ `register_shutdown_function` + biến toàn cục | Go không có shutdown hook tương đương; trả về tường minh thì không thể quên đặt mà middleware vẫn ghi log rỗng | Handler nào cũng phải trả `(*int, string)`; trang không đọc dữ liệu nhân sự trả `nil, ""` |
+| 2026-08-14 | **Kỳ mặc định của bảng công = `config['app']['shift_trusted_through']` = `2025-04`**, không phải kỳ mới nhất có dòng phân ca | Đây là web thử nghiệm, kỳ mặc định phải là kỳ test được. Từ 05/2025 phân ca chỉ là fill mặc định; **từ 07/2025 số dòng ca đêm = 0** nên kỳ 2025-12 không chạy qua logic ca qua đêm lần nào | Không sửa số liệu quá khứ (chủ dự án chốt: không cần). Khi có phân ca thật trở lại, sửa hằng này hoặc đặt `null` để quay về hành vi cũ |
+| 2026-08-14 | **Không sinh lịch phân ca 2026 phía app.** Chủ dự án sẽ đồng bộ `KQ_CALENDAR_2026` sang HRMS sau. App chỉ cần chịu được kỳ trống và tự nhận ra khi có dữ liệu | Sinh lịch giả (suy ca từ 2025 + ngày lễ tự nhập) là dữ liệu bịa, sai với ~1.500 người làm ca đêm/ca V; đồng bộ đúng nguồn thì không cần | Không thêm bảng `app_shift_*`, không đụng schema. Khi HRMS có dữ liệu, `shiftMonthRange()`/`hasShiftData()` tự phát hiện — không phải sửa code. Ngày lễ 2026 vẫn **chưa xử lý** (xem blocker B6) |
+| 2026-08-14 | Ô chọn kỳ ở `timesheet` / `daily-grid` giới hạn theo **khoảng có quẹt thẻ** (`punchMonthRange()`), không theo khoảng có phân ca | `max` cũ lấy từ `shiftRange[1]` = `2025-12` nên **không mở được bất kỳ tháng nào của 2026**, dù `zk_attendance_daily` đã có dữ liệu tới 2026-08 | Kỳ chưa có ca vẫn xem được thời gian có mặt, kèm cảnh báo động nêu kỳ mới nhất còn phân ca |
 | 2026-08-14 | App kết nối bằng **`hrm_au_app`** thay `sa`; quyền cấp ở **cấp CSDL bằng `DENY`**, không chỉ dựa vào code không viết lệnh ghi | Code có thể sai hoặc bị chèn; `DENY` thì driver từ chối trước khi chạm dữ liệu | Thêm bảng mới cho app → phải `GRANT` tường minh cho `hrm_au_app`, nếu không trang sẽ lỗi quyền. Sửa `database/2026-08-14_create_app_sql_login.sql` và chạy lại (idempotent) |
 | 2026-08-14 | Index lọc `IX_app_logs_target` trên `app_access_logs` | Chỉ cần index phần `target_code IS NOT NULL` — đa số dòng nhật ký không có mã nhân viên | **Mọi INSERT/UPDATE/DELETE vào bảng này bắt buộc `QUOTED_IDENTIFIER ON`**. PHP `pdo_sqlsrv` mặc định đã ON; nhưng `sqlcmd` mặc định OFF → chạy tay phải `SET QUOTED_IDENTIFIER ON;` trước |
 | 2026-08-14 | **Ứng dụng chuyển từ chỉ-đọc sang có ghi**, giới hạn ở 2 bảng tiền tố `app_` (`app_users`, `app_access_logs`) | Đăng nhập và nhật ký truy cập buộc phải có chỗ ghi; ghi vào bảng `hrms_*` sẽ bị job 06:00 ghi đè | Ranh giới mới: bảng `hrms_*`/`zk_*` vẫn tuyệt đối chỉ đọc. Script `create_app_sql_login.sql` DENY ghi lên chúng ở cấp CSDL, không tin vào code |
@@ -58,6 +66,12 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 ## 5. Ghi chú cho phiên sau
 
+- **Bản Go:** `go build -o hrm_au.exe .` rồi `HRM_DEV=1 ./hrm_au.exe` → http://localhost:8080.
+  Go cài ở `C:\Program Files\Go\bin`, thêm vào `PATH` nếu shell chưa thấy. Credential nằm ở
+  `config/config.local.json` (đã gitignore, nội dung giống `config.local.php`).
+- **Trang mới bên Go cần đăng nhập** → đăng ký route bằng `a.requireAuth(...)` trong
+  `internal/handler/routes.go`; endpoint AJAX dùng `a.requireAuthJSON(...)` để trả JSON 401.
+  Handler trả `(*int, string)` = số dòng nhân sự + mã nhân viên đã xem, middleware tự ghi nhật ký.
 - Chưa có test tự động → sau mỗi thay đổi ở trang danh sách, chạy tay checklist trong
   [phase1-core-features.md](phase1-core-features.md) mục "Kiểm thử tay".
 - `config.local.php` **không có trong repo** (đã gitignore). Máy mới cần tạo lại nếu muốn

@@ -1,0 +1,11 @@
+{{/*
+    Mảnh dùng lại giữa nhiều trang.
+    "layouts/detail-row" in một ô nhãn–giá trị trong lưới chi tiết; giá trị rỗng hiển thị là "—".
+    Gọi: {{template "layouts/detail-row" (dict "Label" "Họ và tên" "Value" .Emp.FullName)}}
+*/}}
+{{define "layouts/detail-row"}}
+<div class="detail-row">
+    <div class="detail-label">{{.Label}}</div>
+    <div class="detail-value">{{dash .Value}}</div>
+</div>
+{{end}}
