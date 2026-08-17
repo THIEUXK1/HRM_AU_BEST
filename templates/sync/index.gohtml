@@ -1,0 +1,57 @@
+{{/* Log các lần chạy job đồng bộ. Cần: .Logs, .Error. */}}
+{{define "sync/index"}}
+{{template "layouts/header" .}}
+
+{{if .Error}}
+    <div class="alert alert-error">Không đọc được dữ liệu: {{.Error}}</div>
+{{end}}
+
+<div class="panel">
+    <div class="panel-head">
+        <span class="panel-title">50 lần chạy gần nhất</span>
+        <span class="pager-info">Job <code>Sync_Employees_HRMS_to_HRM_AU2</code> — hằng ngày 06:00</span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Bắt đầu</th>
+                    <th>Kết thúc</th>
+                    <th>Bản ghi nguồn</th>
+                    <th>Thêm mới</th>
+                    <th>Cập nhật</th>
+                    <th>Vô hiệu</th>
+                    <th>Trạng thái</th>
+                    <th>Lỗi</th>
+                </tr>
+            </thead>
+            <tbody>
+            {{if not .Logs}}
+                <tr><td colspan="9" class="empty">Chưa có lần đồng bộ nào.</td></tr>
+            {{else}}
+                {{range .Logs}}
+                <tr>
+                    <td class="code">{{.ID}}</td>
+                    <td>{{dt .StartedAt}}</td>
+                    <td>{{clock .FinishedAt}}</td>
+                    <td>{{count .SourceRows}}</td>
+                    <td>{{count .RowsInserted}}</td>
+                    <td>{{count .RowsUpdated}}</td>
+                    <td>{{count .RowsDeactivated}}</td>
+                    <td>
+                        <span class="badge {{if eq .Status "SUCCESS"}}badge-on{{else if eq .Status "FAILED"}}badge-off{{else}}badge-neutral{{end}}">
+                            {{.Status}}
+                        </span>
+                    </td>
+                    <td class="wrap">{{dash .ErrorMessage}}</td>
+                </tr>
+                {{end}}
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{{template "layouts/footer" .}}
+{{end}}

@@ -12,14 +12,16 @@
 | Mục | Nội dung |
 |---|---|
 | **Phase hiện tại** | **Chuyển toàn bộ dự án từ PHP sang Go** — xem [`rules/go-architecture.md`](../rules/go-architecture.md) |
-| **Task đang mở** | Đã dựng xong khung Go + port trang mẫu (đăng nhập, tài khoản, danh sách nhân viên, chi tiết nhân viên). Còn 6 trang chưa port: tổng quan, chấm công, bảng công tháng, bảng công theo ngày, log đồng bộ, nhật ký truy cập |
-| **Việc tiếp theo đề xuất** | Port nốt 6 trang còn lại theo đúng khuôn của `employees` (repository → service → handler → template), rồi mới xoá PHP |
+| **Task đang mở** | **Đã port xong toàn bộ 10 trang sang Go** và đối chiếu khớp 100% với bản PHP trên dữ liệu thật (chi tiết ở [`rules/go-architecture.md`](../rules/go-architecture.md) mục 5) |
+| **Việc tiếp theo đề xuất** | Chủ dự án dùng thử bản Go vài ngày; ổn thì gỡ toàn bộ PHP và chuyển `public/assets/` sang `web/static/` |
+| **Lưu ý khi port bảng công** | ✅ Đã mang đủ sang Go cả ba: `CalendarSource()` (đếm dòng, có nguồn dự phòng), `NormalizeDaytype()` (2025 ghi `V1`, 2026 ghi `1`), và mốc chặn `PunchDateRange()`. Đối chiếu 4 kỳ khác nhau đều khớp — nhưng đây vẫn là ba chỗ dễ hỏng nhất nếu sau này sửa |
 
 ## 2. Trạng thái repo
 
 - Nhánh: `feat/chuyen-sang-go` (tách từ `feat/dang-nhap-va-nhat-ky`)
-- Bản PHP **vẫn nguyên vẹn** và vẫn chạy trên Laragon; bản Go chạy song song ở cổng 8080
-- Chưa xoá file PHP nào — lý do ở [`rules/go-architecture.md`](../rules/go-architecture.md) mục 5
+- Bản PHP **vẫn nguyên vẹn**; bản Go chạy ở cổng 8080 (`hrm_au.exe`)
+- Chưa xoá file PHP nào — chờ chủ dự án dùng thử bản Go trước
+- Tài khoản `thieuxk` (vai trò admin) đã tạo 2026-08-17, migration ở `database/2026-08-17_them_tai_khoan_thieuxk.sql`
 
 ## 3. Blockers
 
@@ -30,8 +32,9 @@
 | B4 | ~~SQL login riêng~~ — **đã xong 2026-08-14**: app chạy bằng `hrm_au_app` (`sysadmin = 0`), đã kiểm chứng không ghi được vào `hrms_*`/`zk_*`, không mở được CSDL khác | — | Mật khẩu nằm ở `config/config.local.php` (đã gitignore) |
 | B5 | Chỉ có 1 tài khoản `admin` với mật khẩu tạm trong migration; chưa có UI tạo tài khoản cho người khác | Chưa giao được cho nhiều người dùng | Chủ dự án — quyết cần trang quản trị tài khoản hay tạo tay bằng SQL |
 | B3 | Không có DB staging | Mọi thao tác dev chạy trên `10.0.60.33/HRM_AU2` thật | Chủ dự án / IT hạ tầng |
-| B6 | **Phân ca HRMS thực chất dừng ở 2025-04**, không phải 2026-01. Số ca khác nhau trong `KQ_CALENDAR_2025` tụt từ 17–20 (T1–T4) xuống **2** (T9–T12) — nửa cuối 2025 gần như cả 4.101 người bị đổ về ca `H`. `KQ_CALENDAR_2026`/`_2027`: 0 dòng | Bảng công 05–12/2025 **trông như có ca nhưng số liệu sai** với người làm ca đêm/ca V — nguy hiểm hơn kỳ trống vì không có cảnh báo nào | Chủ dự án — khi đồng bộ 2026 thì đồng bộ lại luôn 05–12/2025 |
-| B7 | Ngày lễ chưa xử lý: `DEF_KQ_HOLIDAY_SETUP` dòng mới nhất là **2025-04-07**, không có lễ 2026 | Ngày lễ bị tính như ngày làm việc → đếm thành vắng | Chủ dự án — quyết nguồn ngày lễ (đồng bộ từ HRMS hay bảng `app_holidays` riêng) |
+| B6 | **Phân ca 05–12/2025 là số liệu rỗng ruột**: số ca khác nhau trong `KQ_CALENDAR_2025` tụt từ 17–20 (T1–T4) xuống **2** (T9–T12), số dòng ca đêm về **0** từ T7. *(Phần 2026 đã được giải quyết — xem Decision Log 2026-08-17.)* | Bảng công 05–12/2025 **trông như có ca nhưng số liệu sai** với người làm ca đêm/ca V — nguy hiểm hơn kỳ trống vì không có cảnh báo nào | Chủ dự án đã chốt **không sửa quá khứ**. Nếu sau này cần, phải đồng bộ lại 05–12/2025 từ nguồn thật |
+| B7 | ~~Ngày lễ~~ — **đã có cho 2026**: `KQ_CALENDAR_2026` đánh dấu ngày lễ bằng `DEF_WORK_DAYTYPE = 4` (25.119 dòng), app coi là ngày nghỉ nên không đếm vắng. Riêng `DEF_KQ_HOLIDAY_SETUP` vẫn dừng ở 2025-04-07 | Còn tồn với các kỳ đọc từ `KQ_CALENDAR_Backup` (bảng đó không có cột loại ngày) | Không cần quyết thêm, trừ khi phải dùng bảng dự phòng |
+| B8 | 6 mã ca trong lịch 2026 **không có trong danh mục `DEF_KQ_BAN_M`**: `8Ha`, `CTV1`, `CTX1`, `ONL`, `H2B`, `X4B` (~4,7% số dòng) | Không biết giờ vào/ra nên không tính được giờ chuẩn; ô hiện "không có trong danh mục HRMS" | Chủ dự án — bổ sung định nghĩa giờ cho 6 ca này trong HRMS |
 
 ## 4. Nhật ký quyết định (Decision Log)
 
@@ -39,6 +42,9 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-17 | **Phân ca 2026 đã có.** Nguồn: `KQ_CALENDAR_2026` (678k dòng, 2026-01-01 → 08-31, có cột loại ngày, khớp 100% danh sách app); `KQ_CALENDAR_Backup` là **nguồn dự phòng** khi bảng theo năm rỗng — chủ dự án xác nhận bảng `_Backup` là chính thức dù tên gọi vậy | Bảng theo năm hơn hẳn: có ngày lễ, đủ 23 ngày đầu tháng 1, tháng 6 không bị suy biến (`_Backup` tháng 6 chỉ còn 2 loại ca) | `shiftCalendarTable()` bị thay bằng `shiftCalendarSource()` — **phải đếm dòng, không được chỉ kiểm tên bảng** (`KQ_CALENDAR_2026`/`_2027` từng tồn tại mà rỗng). Bảng dự phòng thiếu `DEF_WORK_DAYTYPE` → suy theo thứ, mất dấu ngày lễ |
+| 2026-08-17 | Chuẩn hoá `DEF_WORK_DAYTYPE` qua `shiftNormalizeDaytype()` trước khi so với `SHIFT_WORKDAY` | Hai bảng ghi khác định dạng cùng một thứ: 2025 ghi `V1`/`V4`, 2026 ghi `1`/`4`. So thẳng chuỗi thì **mọi ngày 2026 thành ngày nghỉ** — giờ chuẩn về 0, toàn bộ giờ làm dồn sang tăng ca, sai mà nhìn vẫn hợp lý | Thêm bảng nguồn mới → kiểm định dạng cột này trước. Đừng so trực tiếp `daytype === 'V1'` ở bất cứ đâu khác |
+| 2026-08-17 | Không dựng ô công cho ngày **sau `punchDateRange()[1]`** (ngày cuối có quẹt thẻ) | Lịch phân ca xếp trọn tháng, máy chấm công chỉ có tới hôm nay → 14 ngày cuối 08/2026 bị đếm là vắng. Ô vắng giảm 4.153 → 1.303 sau khi chặn | Tháng đang chạy chỉ hiện tới ngày có dữ liệu. `days_scheduled` của tháng dở dang vì vậy chỉ tính phần đã trôi qua — đúng ý, nhưng đừng so thẳng với tháng trọn |
 | 2026-08-17 | **Viết lại toàn bộ ứng dụng bằng Go**, giữ nguyên mô hình fragment + AJAX hiện có | Chủ dự án chốt đổi ngôn ngữ. Giữ mô hình fragment thì `list-view.js`, `style.css` và toàn bộ cách `data-*` không phải sửa — dịch 1-1 từng lớp, ít rủi ro nhất | Ràng buộc "không thêm phụ thuộc" nới ra **đúng 2 gói**: `go-mssqldb` (stdlib không có driver SQL Server) và `x/crypto/bcrypt` (đọc hash `$2y$` do PHP sinh). Đổi lại "copy là chạy" mạnh hơn: một file `.exe` đã nhúng template + asset, không cần Laragon |
 | 2026-08-17 | **Phiên đăng nhập giữ trong bộ nhớ tiến trình**, không dùng bảng session hay Redis | Vài chục người dùng trong LAN; thêm hạ tầng chỉ để giữ phiên là quá đắt | **Khởi động lại `hrm_au.exe` là mọi người phải đăng nhập lại.** Nếu sau này chạy nhiều tiến trình / có load balancer thì phải đổi cách lưu phiên |
 | 2026-08-17 | Bản Go dùng **một tham số `@q` cho cả 3 vế `LIKE`**, không tách `q1/q2/q3` như bản PHP | Ràng buộc tách placeholder là của `pdo_sqlsrv`; `go-mssqldb` gửi qua `sp_executesql` nên tái dùng thoải mái | Đừng chép máy móc quy tắc `:q1/:q2/:q3` sang code Go. Ràng buộc cũ **vẫn đúng** cho phần PHP còn lại |

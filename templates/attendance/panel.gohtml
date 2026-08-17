@@ -1,0 +1,186 @@
+{{/*
+    Nội dung bên trong #attendance-panel: form lọc + bảng + phân trang.
+    Dùng chung cho render đầy đủ (/attendance) và AJAX (/attendance/data).
+    Cần: .S (service.AttendanceState), .QS.
+*/}}
+{{define "attendance/panel"}}
+{{$s := .S}}{{$f := .S.Filters}}{{$qs := .QS}}
+
+{{if $s.Error}}
+    <div class="alert alert-error">Không đọc được dữ liệu: {{$s.Error}}</div>
+{{end}}
+
+<div class="panel-head">
+    <form method="get" class="filters">
+        <input type="hidden" name="scope" value="{{if $f.VNOnly}}vn{{else}}all{{end}}">
+        {{if $s.Code}}<input type="hidden" name="code" value="{{$s.Code}}">{{end}}
+
+        <div class="field">
+            <label for="month">Tháng</label>
+            <input type="month" id="month" name="month" value="{{$s.Month}}">
+        </div>
+
+        {{if not $s.Code}}
+            <div class="field">
+                <label for="q">Tìm kiếm</label>
+                <input type="text" id="q" name="q" value="{{$f.Q}}" placeholder="Mã NV hoặc họ tên...">
+            </div>
+
+            <div class="field">
+                <label for="dept">Phòng ban</label>
+                <select id="dept" name="dept">
+                    <option value="">— Tất cả —</option>
+                    {{range $s.Depts}}
+                    <option value="{{.DeptCode}}"{{if eq $f.Dept .DeptCode}} selected{{end}}>
+                        {{if .DeptName}}{{.DeptName}}{{else}}{{.DeptCode}}{{end}} ({{num .Total}})
+                    </option>
+                    {{end}}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="status">Trạng thái</label>
+                <select id="status" name="status">
+                    <option value="active"{{if eq $f.Status "active"}} selected{{end}}>Đang làm việc</option>
+                    <option value="inactive"{{if eq $f.Status "inactive"}} selected{{end}}>Đã nghỉ</option>
+                    <option value="all"{{if eq $f.Status "all"}} selected{{end}}>Tất cả</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="pp">Hiển thị</label>
+                <select id="pp" name="pp">
+                    <option value=""{{if not $s.IsManual}} selected{{end}}>Vừa màn hình (tự động)</option>
+                    <option value="25"{{if and $s.IsManual (eq $s.PPEffective "25")}} selected{{end}}>25 dòng / trang</option>
+                    <option value="50"{{if and $s.IsManual (eq $s.PPEffective "50")}} selected{{end}}>50 dòng / trang</option>
+                    <option value="100"{{if and $s.IsManual (eq $s.PPEffective "100")}} selected{{end}}>100 dòng / trang</option>
+                    <option value="500"{{if and $s.IsManual (eq $s.PPEffective "500")}} selected{{end}}>500 dòng / trang</option>
+                    <option value="all"{{if $s.ShowAll}} selected{{end}}>Tất cả</option>
+                </select>
+            </div>
+
+            <button class="btn" type="submit">Lọc</button>
+            <a class="btn btn-ghost" href="/attendance">Xoá lọc</a>
+        {{end}}
+    </form>
+
+    <div>
+        {{if $s.Code}}
+            <a class="btn btn-ghost" href="{{$qs.With "code" "" "page" 1}}">← Về bảng tổng hợp</a>
+        {{end}}
+    </div>
+</div>
+
+{{if $s.Code}}
+    {{/* ---------- Chế độ chi tiết một nhân viên ---------- */}}
+    {{if not $s.Emp}}
+        <div class="table-wrap"><table><tbody>
+            <tr><td class="empty">Không tìm thấy nhân viên có mã <strong>{{$s.Code}}</strong>.</td></tr>
+        </tbody></table></div>
+    {{else}}
+        {{with $s.Emp}}
+        <div class="att-head">
+            <div>
+                <span class="code">{{.EmployeeCode}}</span>
+                <strong>{{if .FullName}}{{.FullName}}{{else}}(chưa có tên){{end}}</strong>
+                <span class="muted-inline">{{dash .DeptName}} · {{dash .JobName}}</span>
+            </div>
+            <div class="att-stats">
+                <span><strong>{{$s.Summary.DaysPresent}}</strong> ngày có chấm công</span>
+                <span><strong>{{hm $s.Summary.TotalMinutes}}</strong> tổng giờ</span>
+                {{if gt $s.Summary.DaysPartial 0}}
+                    <span class="warn"><strong>{{$s.Summary.DaysPartial}}</strong> ngày thiếu lượt quẹt</span>
+                {{end}}
+            </div>
+        </div>
+        {{end}}
+
+        <div class="table-wrap table-fixed">
+            <table>
+                <colgroup>
+                    <col style="width:16%"><col style="width:12%"><col style="width:16%">
+                    <col style="width:16%"><col style="width:14%"><col style="width:14%"><col style="width:12%">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th>Ngày</th><th>Thứ</th><th>Giờ vào</th><th>Giờ ra</th>
+                        <th>Thời lượng</th><th>Số lần quẹt</th><th>Ghi chú</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{if not $s.Daily}}
+                    <tr><td colspan="7" class="empty">Không có dữ liệu chấm công trong tháng {{$s.Month}}.</td></tr>
+                {{else}}
+                    {{range $s.Daily}}
+                    <tr data-row{{if isWeekendDate .WorkDate}} class="is-weekend"{{end}}>
+                        <td>{{dstr .WorkDate}}</td>
+                        <td>{{dowOf .WorkDate}}</td>
+                        <td class="code">{{.FirstIn.Format "15:04:05"}}</td>
+                        <td class="code">{{if eq .PunchCount 1}}—{{else}}{{.LastOut.Format "15:04:05"}}{{end}}</td>
+                        <td>{{hmp .WorkMinutes}}</td>
+                        <td>{{.PunchCount}}</td>
+                        <td>{{if eq .PunchCount 1}}<span class="badge badge-neutral">Thiếu lượt quẹt</span>{{end}}</td>
+                    </tr>
+                    {{end}}
+                {{end}}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="pager">
+            <div class="pager-info">
+                Tháng <strong>{{$s.Month}}</strong> · {{len $s.Daily}} ngày có dữ liệu
+            </div>
+        </div>
+    {{end}}
+
+{{else}}
+    {{/* ---------- Chế độ tổng hợp toàn bộ nhân viên ---------- */}}
+    <div class="table-wrap table-fixed">
+        <table>
+            <colgroup>
+                <col style="width:10%"><col style="width:22%"><col style="width:22%">
+                <col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:10%">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>{{sortLink $qs $f.Sort $f.Dir "employee_code" "Mã NV"}}</th>
+                    <th>{{sortLink $qs $f.Sort $f.Dir "full_name" "Họ và tên"}}</th>
+                    <th>{{sortLink $qs $f.Sort $f.Dir "dept_name" "Phòng ban"}}</th>
+                    <th>{{sortLink $qs $f.Sort $f.Dir "days_present" "Số ngày"}}</th>
+                    <th>{{sortLink $qs $f.Sort $f.Dir "total_minutes" "Tổng giờ"}}</th>
+                    <th>Thiếu lượt quẹt</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {{if not $s.Rows}}
+                <tr><td colspan="7" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            {{else}}
+                {{range $s.Rows}}
+                <tr data-row>
+                    <td class="code">{{.EmployeeCode}}</td>
+                    <td class="wrap" title="{{.FullName}}"><strong>{{if .FullName}}{{.FullName}}{{else}}(chưa có tên){{end}}</strong></td>
+                    <td class="wrap" title="{{.DeptName}}">{{dash .DeptName}}</td>
+                    <td>
+                        {{if eq .DaysPresent 0}}
+                            <span class="badge badge-off">0</span>
+                        {{else}}
+                            {{.DaysPresent}}
+                        {{end}}
+                    </td>
+                    <td>{{hmp .TotalMinutes}}</td>
+                    <td>{{if .DaysPartial}}{{.DaysPartial}}{{else}}—{{end}}</td>
+                    <td><a href="{{$qs.With "code" .EmployeeCode "page" ""}}">Xem công</a></td>
+                </tr>
+                {{end}}
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+
+    {{template "layouts/pager" (dict "P" $s.Paging "QS" $qs
+        "Unit" "nhân viên có đăng ký máy chấm công"
+        "Prefix" (printf "Tháng %s" $s.Month))}}
+{{end}}
+{{end}}

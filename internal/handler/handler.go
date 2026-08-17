@@ -13,11 +13,16 @@ import (
 
 // App gom mọi phụ thuộc của tầng handler.
 type App struct {
-	Cfg       config.Config
-	View      *view.Renderer
-	Auth      *service.Auth
-	Employees *service.Employees
-	EmpRepo   *repository.EmployeeRepo
+	Cfg  config.Config
+	View *view.Renderer
+
+	Auth           *service.Auth
+	Employees      *service.Employees
+	Attendance     *service.Attendance
+	ShiftTimesheet *service.ShiftTimesheet
+	AccessLogs     *service.AccessLogs
+
+	EmpRepo *repository.EmployeeRepo
 }
 
 // menuItem là một mục trên thanh điều hướng.

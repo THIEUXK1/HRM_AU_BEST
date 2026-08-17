@@ -82,13 +82,21 @@ func run() error {
 	go cleanupSessions(sessions)
 
 	empRepo := repository.NewEmployeeRepo(conns.App)
+	attRepo := repository.NewAttendanceRepo(conns.App)
+	logRepo := repository.NewAccessLogRepo(conns.App)
+	shiftRepo := repository.NewShiftRepo(conns.HRMS)
+
+	attendance := service.NewAttendance(attRepo, cfg)
 
 	app := &handler.App{
-		Cfg:       cfg,
-		View:      renderer,
-		Auth:      service.NewAuth(repository.NewAuthRepo(conns.App), repository.NewAccessLogRepo(conns.App), sessions),
-		Employees: service.NewEmployees(empRepo, cfg),
-		EmpRepo:   empRepo,
+		Cfg:            cfg,
+		View:           renderer,
+		Auth:           service.NewAuth(repository.NewAuthRepo(conns.App), logRepo, sessions),
+		Employees:      service.NewEmployees(empRepo, cfg),
+		Attendance:     attendance,
+		ShiftTimesheet: service.NewShiftTimesheet(attendance, shiftRepo, attRepo, cfg),
+		AccessLogs:     service.NewAccessLogs(logRepo, cfg),
+		EmpRepo:        empRepo,
 	}
 
 	addr := fmt.Sprintf(":%d", cfg.App.Port)

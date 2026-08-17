@@ -1,0 +1,14 @@
+{{/* Khung trang chấm công. Nội dung do assets/list-view.js nạp lại qua AJAX. */}}
+{{define "attendance/index"}}
+{{template "layouts/header" .}}
+
+<div class="panel" id="attendance-panel" data-list-view
+     data-endpoint="/attendance/data"
+     data-page="/attendance"
+     data-is-manual="{{if .S.IsManual}}1{{else}}0{{end}}"
+     data-per-page="{{.S.PerPage}}">
+{{template "attendance/panel" .}}
+</div>
+
+{{template "layouts/footer" .}}
+{{end}}

@@ -1,0 +1,171 @@
+{{/*
+    Bảng công dạng lịch: cột đầu là nhân viên, mỗi ngày trong tháng một cột.
+    Ô hiển thị SỐ GIỜ (làm tròn 1 chữ số) — khác dailygrid/panel vốn hiển thị ký hiệu,
+    còn phép tính thì dùng chung ShiftTimesheet.
+
+    Kỳ có phân ca : ô là giờ công theo ca (đã cắt nghỉ giữa ca, chặn trần theo ca).
+    Kỳ chưa có ca : ô là thời gian có mặt (quẹt đầu → quẹt cuối) như trước.
+
+    Cần: .S (service.ShiftTimesheetState), .QS.
+*/}}
+{{define "timesheet/panel"}}
+{{$s := .S}}{{$f := .S.Filters}}{{$qs := .QS}}
+
+{{if $s.Error}}
+    <div class="alert alert-error">Không đọc được dữ liệu: {{$s.Error}}</div>
+{{end}}
+
+<div class="panel-head">
+    <form method="get" class="filters">
+        <input type="hidden" name="scope" value="{{if $f.VNOnly}}vn{{else}}all{{end}}">
+
+        <div class="field">
+            <label for="month">Tháng</label>
+            {{/* Giới hạn theo khoảng CÓ QUẸT THẺ, không theo phân ca: kỳ chưa đồng bộ ca vẫn
+                 xem được thời gian có mặt, chặn ở đây thì mất luôn cả dữ liệu đang có. */}}
+            <input type="month" id="month" name="month" value="{{$s.Month}}"
+                   {{with index $s.PunchRange 0}}min="{{.}}"{{end}}
+                   {{with index $s.PunchRange 1}}max="{{.}}"{{end}}>
+        </div>
+
+        <div class="field">
+            <label for="q">Tìm kiếm</label>
+            <input type="text" id="q" name="q" value="{{$f.Q}}" placeholder="Mã NV hoặc họ tên...">
+        </div>
+
+        <div class="field">
+            <label for="dept">Phòng ban</label>
+            <select id="dept" name="dept">
+                <option value="">— Tất cả —</option>
+                {{range $s.Depts}}
+                <option value="{{.DeptCode}}"{{if eq $f.Dept .DeptCode}} selected{{end}}>
+                    {{if .DeptName}}{{.DeptName}}{{else}}{{.DeptCode}}{{end}} ({{num .Total}})
+                </option>
+                {{end}}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="pp">Hiển thị</label>
+            <select id="pp" name="pp">
+                <option value=""{{if not $s.IsManual}} selected{{end}}>Vừa màn hình (tự động)</option>
+                <option value="25"{{if and $s.IsManual (eq $s.PPEffective "25")}} selected{{end}}>25 dòng / trang</option>
+                <option value="50"{{if and $s.IsManual (eq $s.PPEffective "50")}} selected{{end}}>50 dòng / trang</option>
+                <option value="100"{{if and $s.IsManual (eq $s.PPEffective "100")}} selected{{end}}>100 dòng / trang</option>
+                <option value="all"{{if $s.ShowAll}} selected{{end}}>Tất cả</option>
+            </select>
+        </div>
+
+        <button class="btn" type="submit">Lọc</button>
+        <a class="btn btn-ghost" href="/timesheet">Xoá lọc</a>
+
+        {{/* Nút nằm ngoài khối chú thích để bấm lại được sau khi đã ẩn. */}}
+        <button type="button" class="btn btn-ghost dg-legend-toggle" data-legend-toggle>
+            <span class="dg-when-shown">Ẩn chú thích</span>
+            <span class="dg-when-hidden">Hiện chú thích</span>
+        </button>
+    </form>
+
+    <div class="ts-legend">
+        {{if $s.HasShift}}
+            <span><span class="ts-key ts-ok">8</span> giờ công theo ca</span>
+            <span><span class="ts-key ts-late">8</span> đi trễ</span>
+            <span><span class="ts-key ts-early">8</span> về sớm</span>
+            <span><span class="ts-key ts-short">7</span> thiếu giờ</span>
+            <span><span class="ts-key ts-otday">4</span> làm ngày nghỉ (toàn bộ tăng ca)</span>
+            <span><span class="ts-key ts-absent">×</span> có ca, không quẹt thẻ</span>
+            <span><span class="ts-key ts-partial">!</span> chỉ 1 lượt quẹt</span>
+            <span><span class="ts-key ts-untracked">·</span> không dùng máy ZKTime</span>
+            <span><span class="ts-key ts-weekover">&nbsp;</span> tuần vượt {{$s.WeekLimitHours}} h</span>
+        {{else}}
+            <span><span class="ts-key">9.5</span> thời gian có mặt (chưa có phân ca nên không tính được công)</span>
+            <span><span class="ts-key ts-partial">!</span> thiếu lượt quẹt</span>
+            <span><span class="ts-key ts-empty"></span> không có dữ liệu</span>
+        {{end}}
+    </div>
+</div>
+
+{{if and (not $s.HasShift) (not $s.Error)}}
+    <div class="alert alert-info dg-alert">
+        Kỳ <strong>{{$s.Month}}</strong> chưa có phân ca trong HRMS nên ô hiển thị
+        <strong>thời gian có mặt</strong> (quẹt đầu → quẹt cuối), đã gồm cả nghỉ giữa ca — không phải giờ công.
+        {{with index $s.ShiftRange 1}}
+            Kỳ mới nhất còn phân ca là <strong>{{.}}</strong>.
+        {{end}}
+        Khi HRMS đồng bộ phân ca cho kỳ này, bảng tự tính công trở lại — không cần sửa gì ở đây.
+    </div>
+{{end}}
+
+<div class="table-wrap ts-wrap">
+    <table class="ts-table">
+        <thead>
+            <tr>
+                <th class="ts-name">{{sortLink $qs $f.Sort $f.Dir "employee_code" "Nhân viên"}}</th>
+                {{range $s.Days}}
+                    <th class="ts-day{{if .IsWeekend}} is-weekend{{end}}">
+                        <span class="ts-daynum">{{.Day}}</span>
+                        <span class="ts-dow">{{.Dow}}</span>
+                    </th>
+                {{end}}
+                <th class="ts-total ts-total-days">{{sortLink $qs $f.Sort $f.Dir "days_present" "Ngày"}}</th>
+                <th class="ts-total ts-total-hours" title="{{ternary $s.HasShift "Giờ công tính theo ca" "Thời gian có mặt"}}">
+                    {{if $s.HasShift}}Giờ công{{else}}{{sortLink $qs $f.Sort $f.Dir "total_minutes" "Giờ"}}{{end}}
+                </th>
+                <th class="ts-total ts-total-weeks"
+                    title="Số tuần có tổng giờ (công + tăng ca) vượt {{$s.WeekLimitHours}} h">Tuần vượt</th>
+                <th class="ts-total ts-total-cut"
+                    title="Tổng giờ tăng ca cần cắt để mọi tuần về dưới {{$s.WeekLimitHours}} h">Cần cắt</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{if not $s.Rows}}
+            <tr><td colspan="{{add (len $s.Days) 5}}" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+        {{else}}
+            {{range $s.Rows}}
+                {{$row := .}}
+                {{$sum := $s.Summary .EmployeeCode}}
+                {{$weeks := index $s.Weeks .EmployeeCode}}
+                {{$over := overDates $weeks}}
+                {{$note := weekNotes $weeks}}
+                <tr data-row>
+                    <td class="ts-name" title="{{.EmployeeCode}} · {{.FullName}} · {{dash .DeptName}}">
+                        <span class="code">{{.EmployeeCode}}</span>
+                        <span class="ts-fullname">{{if .FullName}}{{.FullName}}{{else}}(chưa có tên){{end}}</span>
+                    </td>
+
+                    {{range $s.Days}}
+                        {{$day := .}}
+                        {{$c := tsCell $s $row.EmployeeCode $row.ZkUserID $day.Date}}
+                        {{$cls := printf "ts-day%s%s" (ternary $day.IsWeekend " is-weekend" "") (ternary (ne $c.Class "") (printf " %s" $c.Class) "")}}
+                        {{$title := $c.Title}}
+                        {{if $title}}{{$title = printf "%s · %s" (dstr $day.Date) $title}}{{end}}
+                        {{if index $over $day.Date}}
+                            {{$cls = printf "%s ts-weekover%s" $cls (ternary (isSaturday $day.Date) " ts-satoff" "")}}
+                            {{$title = printf "%s · TUẦN VƯỢT %dH" $title $s.WeekLimitHours}}
+                        {{end}}
+                        <td class="{{$cls}}"{{if $title}} title="{{$title}}"{{end}}>{{$c.Text}}</td>
+                    {{end}}
+
+                    <td class="ts-total ts-total-days">{{if .DaysPresent}}{{.DaysPresent}}{{else}}—{{end}}</td>
+                    <td class="ts-total ts-total-hours">
+                        {{if $sum}}{{or (hoursShort $sum.MinutesWork) "—"}}
+                        {{- else if .TotalMinutes}}{{hoursShort .TotalMinutes}}
+                        {{- else}}—{{end}}
+                    </td>
+                    <td class="ts-total ts-total-weeks" title="{{$note}}">
+                        {{if and $sum $sum.WeeksOver}}{{$sum.WeeksOver}}{{else}}—{{end}}
+                    </td>
+                    <td class="ts-total ts-total-cut" title="{{$note}}">
+                        {{if and $sum (gt $sum.MinutesCut 0)}}{{hoursShort $sum.MinutesCut}}{{else}}—{{end}}
+                    </td>
+                </tr>
+            {{end}}
+        {{end}}
+        </tbody>
+    </table>
+</div>
+
+{{template "layouts/pager" (dict "P" $s.Paging "QS" $qs
+    "Unit" "nhân viên có đăng ký máy chấm công"
+    "Prefix" (printf "Tháng %s" $s.Month))}}
+{{end}}

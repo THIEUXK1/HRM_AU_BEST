@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"hrm_au/internal/service"
 )
 
 // Data là dữ liệu truyền vào một template, tương đương mảng $data của hàm view() bản PHP.
@@ -168,15 +170,35 @@ func funcMap() template.FuncMap {
 	return template.FuncMap{
 		"d":        formatDate,
 		"dt":       formatDateTime,
+		"dts":      formatDateTimeSec,
+		"clock":    formatClock,
+		"count":    formatCount,
 		"dash":     dash,
 		"num":      numberFormat,
 		"sortLink": sortLink,
 		"zk":       formatZK,
 		"add":      func(a, b int) int { return a + b },
 		"sub":      func(a, b int) int { return a - b },
+		"mul":      func(a, b int) int { return a * b },
+		"odd":      func(n int) bool { return n%2 == 1 },
+		"ptime":    func(t time.Time) *time.Time { return &t },
 		"seq":      seq,
 		"dict":     dict,
 		"ternary":  ternary,
+
+		// Trình bày bảng công — xem cells.go.
+		"hm":            HM,
+		"hmp":           hmOrDash,
+		"dstr":          formatDateStr,
+		"dowOf":         DowOf,
+		"isWeekendDate": IsWeekendDate,
+		"hoursShort":    HoursShort,
+		"tsCell":        TsCellFor,
+		"dgCell":        DgCellFor,
+		"weekNotes":     WeekNotes,
+		"overDates":     OverDates,
+		"isSaturday":    IsSaturday,
+		"logAction":     service.LogActionLabel,
 	}
 }
 
@@ -213,6 +235,30 @@ func formatDateTime(t *time.Time) string {
 	return t.Format("02/01/2006 15:04")
 }
 
+// formatDateTimeSec in ngày giờ kèm giây — dùng cho nhật ký và log đồng bộ.
+func formatDateTimeSec(t *time.Time) string {
+	if t == nil {
+		return "—"
+	}
+	return t.Format("02/01/2006 15:04:05")
+}
+
+// formatClock in giờ:phút:giây của một mốc thời gian.
+func formatClock(t *time.Time) string {
+	if t == nil {
+		return "—"
+	}
+	return t.Format("15:04:05")
+}
+
+// formatCount in số đếm từ cột có thể NULL; không có giá trị thì coi như 0.
+func formatCount(v *int64) string {
+	if v == nil {
+		return "0"
+	}
+	return numberFormat(int(*v))
+}
+
 // dash thay chuỗi rỗng bằng "—" — quy ước hiển thị giá trị trống của toàn app.
 func dash(s string) string {
 	if strings.TrimSpace(s) == "" {
@@ -229,8 +275,24 @@ func formatZK(v *int64) string {
 	return fmt.Sprintf("%d", *v)
 }
 
-// numberFormat chèn dấu phân cách hàng nghìn.
-func numberFormat(n int) string {
+// numberFormat chèn dấu phân cách hàng nghìn. Nhận cả int lẫn *int để template khỏi phải
+// phân biệt cột có thể NULL với cột không.
+func numberFormat(value any) string {
+	var n int
+	switch v := value.(type) {
+	case int:
+		n = v
+	case *int:
+		if v == nil {
+			return "—"
+		}
+		n = *v
+	case int64:
+		n = int(v)
+	default:
+		return fmt.Sprint(value)
+	}
+
 	s := fmt.Sprintf("%d", n)
 	neg := strings.HasPrefix(s, "-")
 	if neg {

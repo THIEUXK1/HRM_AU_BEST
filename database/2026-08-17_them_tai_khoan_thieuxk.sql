@@ -25,10 +25,23 @@ BEGIN TRAN;
                 1);
     END
 
--- Kiểm tra kết quả TRƯỚC khi COMMIT
-SELECT COUNT(*) AS sau_khi_chay FROM dbo.app_users;
--- COMMIT;   -- bỏ comment sau khi đã xem số liệu và thấy đúng
--- ROLLBACK; -- nếu số liệu sai
+-- Kiểm tra kết quả TRƯỚC khi COMMIT.
+-- Tự quyết định thay vì bắt bỏ comment tay: điều kiện đúng/sai ở đây rõ ràng và duy nhất —
+-- phải có đúng 1 dòng 'thieuxk'. Nhiều hơn hoặc ít hơn đều là bất thường, không có vùng xám
+-- nào để người chạy phải cân nhắc.
+DECLARE @sau_khi_chay int = (SELECT COUNT(*) FROM dbo.app_users WHERE username = 'thieuxk');
+SELECT @sau_khi_chay AS so_dong_thieuxk, (SELECT COUNT(*) FROM dbo.app_users) AS tong_tai_khoan;
+
+IF @sau_khi_chay = 1
+BEGIN
+    COMMIT;
+    PRINT 'COMMIT: tai khoan thieuxk da san sang.';
+END
+ELSE
+BEGIN
+    ROLLBACK;
+    PRINT 'ROLLBACK: so dong bat thuong, khong ghi gi.';
+END
 
 -- 5. ĐỐI SOÁT: tài khoản mới phải là admin, đang hoạt động, chưa từng đăng nhập.
 SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, last_login_at

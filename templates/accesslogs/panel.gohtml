@@ -1,0 +1,119 @@
+{{/*
+    Fragment: nội dung bên trong #accesslogs-panel — form lọc + bảng + phân trang.
+    Cần: .S (service.AccessLogsState), .QS.
+*/}}
+{{define "accesslogs/panel"}}
+{{$s := .S}}{{$f := .S.Filters}}{{$qs := .QS}}
+
+{{if $s.Error}}
+    <div class="alert alert-error">Không đọc được nhật ký: {{$s.Error}}</div>
+{{end}}
+
+<div class="panel-head">
+    <form method="get" class="filters">
+        <div class="field">
+            <label for="q">Tìm kiếm</label>
+            <input type="text" id="q" name="q" value="{{$f.Q}}" placeholder="Mã NV, trang, IP...">
+        </div>
+
+        <div class="field">
+            <label for="user">Tài khoản</label>
+            <select id="user" name="user">
+                <option value="">— Tất cả —</option>
+                {{range $s.Users}}
+                <option value="{{.}}"{{if eq $f.User .}} selected{{end}}>{{.}}</option>
+                {{end}}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="action">Hành động</label>
+            <select id="action" name="action">
+                <option value="">— Tất cả —</option>
+                {{range $s.Actions}}
+                <option value="{{.Key}}"{{if eq $f.Action .Key}} selected{{end}}>{{.Label}}</option>
+                {{end}}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="from">Từ ngày</label>
+            <input type="date" id="from" name="from" value="{{$f.From}}">
+        </div>
+
+        <div class="field">
+            <label for="to">Đến ngày</label>
+            <input type="date" id="to" name="to" value="{{$f.To}}">
+        </div>
+
+        <div class="field">
+            <label for="pp">Hiển thị</label>
+            <select id="pp" name="pp">
+                <option value=""{{if not $s.IsManual}} selected{{end}}>Vừa màn hình (tự động)</option>
+                <option value="25"{{if and $s.IsManual (eq $s.PPEffective "25")}} selected{{end}}>25 dòng / trang</option>
+                <option value="50"{{if and $s.IsManual (eq $s.PPEffective "50")}} selected{{end}}>50 dòng / trang</option>
+                <option value="100"{{if and $s.IsManual (eq $s.PPEffective "100")}} selected{{end}}>100 dòng / trang</option>
+                <option value="200"{{if and $s.IsManual (eq $s.PPEffective "200")}} selected{{end}}>200 dòng / trang</option>
+            </select>
+        </div>
+
+        <button class="btn" type="submit">Lọc</button>
+        <a class="btn btn-ghost" href="/access-logs">Xoá lọc</a>
+    </form>
+</div>
+
+<div class="table-wrap table-fixed">
+    <table id="accesslog-table">
+        <colgroup>
+            <col style="width:13%">
+            <col style="width:12%">
+            <col style="width:13%">
+            <col style="width:13%">
+            <col style="width:9%">
+            <col style="width:7%">
+            <col style="width:11%">
+            <col style="width:22%">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>{{sortLink $qs $f.Sort $f.Dir "occurred_at" "Thời điểm"}}</th>
+                <th>{{sortLink $qs $f.Sort $f.Dir "username" "Tài khoản"}}</th>
+                <th>{{sortLink $qs $f.Sort $f.Dir "action" "Hành động"}}</th>
+                <th>{{sortLink $qs $f.Sort $f.Dir "page" "Trang"}}</th>
+                <th>{{sortLink $qs $f.Sort $f.Dir "target_code" "Hồ sơ xem"}}</th>
+                <th>{{sortLink $qs $f.Sort $f.Dir "row_count" "Số dòng"}}</th>
+                <th>{{sortLink $qs $f.Sort $f.Dir "ip" "IP"}}</th>
+                <th>Bộ lọc đã dùng</th>
+            </tr>
+        </thead>
+        <tbody>
+        {{if not $s.Rows}}
+            <tr><td colspan="8" class="empty">Chưa có lượt truy cập nào khớp bộ lọc.</td></tr>
+        {{else}}
+            {{range $s.Rows}}
+            <tr data-row>
+                <td class="code">{{dts (ptime .OccurredAt)}}</td>
+                <td>{{dash .Username}}</td>
+                <td>
+                    <span class="badge {{if eq .Action "login_failed"}}badge-off{{else}}badge-on{{end}}">
+                        {{logAction .Action}}
+                    </span>
+                </td>
+                <td class="wrap" title="{{.Page}}">{{dash .Page}}</td>
+                <td class="code">
+                    {{if .TargetCode}}
+                        <a href="/employee?code={{.TargetCode}}">{{.TargetCode}}</a>
+                    {{else}}—{{end}}
+                </td>
+                <td>{{if .RowCount}}{{num .RowCount}}{{else}}—{{end}}</td>
+                <td class="code">{{dash .IP}}</td>
+                <td class="wrap" title="{{.QueryString}}">{{dash .QueryString}}</td>
+            </tr>
+            {{end}}
+        {{end}}
+        </tbody>
+    </table>
+</div>
+
+{{template "layouts/pager" (dict "P" $s.Paging "QS" $qs "Unit" "lượt truy cập" "Prefix" "")}}
+{{end}}

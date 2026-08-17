@@ -59,6 +59,19 @@ func (a *App) requireAdmin(next authed) authed {
 	}
 }
 
+// requireAdminJSON là bản dành cho endpoint AJAX của trang chỉ quản trị viên xem được.
+func (a *App) requireAdminJSON(next authed) authed {
+	return func(w http.ResponseWriter, r *http.Request, user *repository.User) (*int, string) {
+		if !user.IsAdmin() {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"error":"Không có quyền"}`))
+			return nil, ""
+		}
+		return next(w, r, user)
+	}
+}
+
 func (a *App) redirectToLogin(w http.ResponseWriter, r *http.Request) {
 	next := strings.TrimPrefix(r.URL.RequestURI(), "/")
 	target := "/login"

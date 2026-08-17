@@ -35,16 +35,25 @@ config/config.local.json    credential thật — ĐÃ GITIGNORE (bản PHP dùn
 internal/
  ├─ config/config.go        giá trị mặc định + ghi đè từ config.local.json
  ├─ database/database.go    hai pool: HRM_AU2 và HRMS (khác collation nên phải tách kết nối)
- ├─ repository/             employee.go · auth.go · accesslog.go — mọi SQL
- ├─ service/                employees.go · auth.go — gom state, không in HTML
+ ├─ repository/             employee · attendance · shift · auth · accesslog — mọi SQL
+ ├─ service/                paging · employees · attendance · shift · shift_timesheet ·
+ │                          accesslogs · auth — gom state, không in HTML
  ├─ session/session.go      phiên trong bộ nhớ tiến trình + CSRF
- ├─ view/view.go            renderer + hàm template (d, dt, dash, num, sortLink, seq, dict…)
- └─ handler/                handler.go · middleware.go · routes.go · auth.go · employees.go
+ ├─ view/
+ │   ├─ view.go             renderer + hàm template (d, dt, dash, num, sortLink, seq, dict…)
+ │   └─ cells.go            dựng ô bảng công (ký hiệu, lớp CSS, tooltip) — thay closure trong view PHP
+ └─ handler/                handler · middleware · routes · auth · employees · attendance · pages
 templates/
- ├─ layouts/                header.gohtml · footer.gohtml · partials.gohtml
- ├─ employees/              index.gohtml · panel.gohtml · show.gohtml
- ├─ auth/                   login.gohtml · account.gohtml
- └─ errors/                 message.gohtml
+ ├─ layouts/                header · footer · partials · pager
+ ├─ employees/              index · panel · show
+ ├─ attendance/             index · panel
+ ├─ timesheet/              index · panel
+ ├─ dailygrid/              index · panel
+ ├─ accesslogs/             index · panel
+ ├─ dashboard/              index
+ ├─ sync/                   index
+ ├─ auth/                   login · account
+ └─ errors/                 message
 public/assets/              CSS/JS dùng chung với bản PHP cho tới khi PHP bị gỡ hết
 ```
 
@@ -68,6 +77,8 @@ public/assets/              CSS/JS dùng chung với bản PHP cho tới khi PHP
 | Điểm | PHP | Go |
 |---|---|---|
 | Placeholder lặp lại | `pdo_sqlsrv` **cấm** tái dùng → phải tách `:q1/:q2/:q3` | `go-mssqldb` cho phép → dùng một `@q` cho cả 3 vế `LIKE` |
+| Nhớ nguồn phân ca | biến `static` → chỉ trong một request | tiến trình sống lâu → cache có hạn 5 phút (`shiftCacheTTL`), nếu không dữ liệu HRMS mới sẽ không bao giờ được nhận ra |
+| Logic dựng ô bảng công | closure định nghĩa ngay trong file view | `internal/view/cells.go` — template chỉ gọi `tsCell` / `dgCell` |
 | Phiên đăng nhập | file session của PHP, sống qua restart | map trong bộ nhớ tiến trình → **restart là mất phiên**, phải đăng nhập lại |
 | Hash mật khẩu | `password_hash()` sinh nhãn `$2y$` | `x/crypto/bcrypt` sinh `$2a$`; `comparePassword()` đổi nhãn trước khi so — cùng thuật toán |
 | Ghi nhật ký | `register_shutdown_function` + biến toàn cục | middleware ghi từ giá trị handler trả về |
@@ -76,25 +87,37 @@ public/assets/              CSS/JS dùng chung với bản PHP cho tới khi PHP
 
 ## 5. Trạng thái chuyển đổi
 
-| Trang | Route Go | Trạng thái |
-|---|---|---|
-| Đăng nhập / đăng xuất | `/login`, `/logout` | ✅ đã chuyển |
-| Tài khoản cá nhân | `/account` | ✅ đã chuyển |
-| Danh sách nhân viên | `/employees`, `/employees/data` | ✅ đã chuyển (trang mẫu) |
-| Chi tiết nhân viên | `/employee?code=` | ✅ đã chuyển |
-| Tổng quan | `/` | ⬜ còn PHP |
-| Chấm công | `/attendance` | ⬜ còn PHP |
-| Bảng công tháng | `/timesheet` | ⬜ còn PHP |
-| Bảng công theo ngày | `/daily-grid` | ⬜ còn PHP |
-| Log đồng bộ | `/sync-logs` | ⬜ còn PHP |
-| Nhật ký truy cập | `/access-logs` | ⬜ còn PHP |
+**Toàn bộ 10 trang đã chuyển sang Go.**
 
-Các route chưa chuyển hiện trả trang thông báo, không phải 404.
+| Trang | Route Go |
+|---|---|
+| Đăng nhập / đăng xuất | `/login`, `/logout` |
+| Tài khoản cá nhân | `/account` |
+| Tổng quan | `/` |
+| Danh sách nhân viên | `/employees`, `/employees/data` |
+| Chi tiết nhân viên | `/employee?code=` |
+| Chấm công | `/attendance`, `/attendance/data` |
+| Bảng công tháng | `/timesheet`, `/timesheet/data` |
+| Bảng công theo ngày | `/daily-grid`, `/daily-grid/data` |
+| Log đồng bộ | `/sync-logs` |
+| Nhật ký truy cập (chỉ admin) | `/access-logs`, `/access-logs/data` |
 
-**Chưa xoá file PHP nào.** Mọi entry PHP còn lại đều `require` `AuthService.php` / `AuthRepository.php`,
-và `dashboard/index.php` cùng `accesslogs/panel.php` còn link tới `employees.php` / `employee.php`.
-Xoá bây giờ sẽ phá bản PHP đang phục vụ các trang chưa chuyển. Chỉ xoá khi trang cuối cùng
-đã có bản Go.
+### Kết quả đối chiếu với bản PHP
+
+Chạy song song hai bản trên **cùng dữ liệu thật**, so từng con số — khớp tuyệt đối:
+
+| Kỳ / trang | Kết quả |
+|---|---|
+| Bảng công 2026-08 trang 40, 60 | giờ công, tăng ca, đi trễ, danh sách ca, đếm ô theo trạng thái: **khớp 100%** |
+| Bảng công 2026-07 trang 30 · 2025-03 trang 50 · 2026-02 trang 80 | khớp 100% (gồm cả kỳ ghi daytype `V1` lẫn kỳ ghi `1`) |
+| Chấm công 2026-08 (sort theo mã, theo giờ) · 2025-03 (sort theo số ngày) | số ngày, số phút, ngày thiếu quẹt của từng người: **không lệch dòng nào** |
+
+Cách đối chiếu: chạy trực tiếp service của cả hai bản (PHP qua CLI, Go qua chương trình tạm),
+in cùng một cấu trúc JSON rồi so. Chương trình tạm đã xoá sau khi dùng.
+
+**Chưa xoá file PHP nào** — chờ chủ dự án dùng thử bản Go rồi mới gỡ. Khi gỡ thì xoá cả cụm:
+`public/*.php`, `app/`, `bootstrap.php`, `config/config.php`, `config/config.local.php`; riêng
+`public/assets/` phải **giữ lại** (chuyển sang `web/static/`) vì bản Go nhúng chính thư mục đó.
 
 ## 6. Lệnh hay dùng
 
