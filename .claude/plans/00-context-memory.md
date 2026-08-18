@@ -3,7 +3,7 @@
 > **Cách dùng:** cập nhật file này ở **cuối mỗi phiên làm việc**. Đây là nơi đọc đầu tiên khi
 > bắt đầu phiên mới để biết đang dở việc gì. Giữ ngắn — việc đã xong lâu thì gộp thành 1 dòng.
 
-**Cập nhật lần cuối:** 2026-08-17
+**Cập nhật lần cuối:** 2026-08-18
 
 ---
 
@@ -11,29 +11,27 @@
 
 | Mục | Nội dung |
 |---|---|
-| **Phase hiện tại** | **Chuyển toàn bộ dự án từ PHP sang Go** — xem [`rules/go-architecture.md`](../rules/go-architecture.md) |
-| **Task đang mở** | **Đã port xong toàn bộ 10 trang sang Go** và đối chiếu khớp 100% với bản PHP trên dữ liệu thật (chi tiết ở [`rules/go-architecture.md`](../rules/go-architecture.md) mục 5) |
-| **Việc tiếp theo đề xuất** | Chủ dự án dùng thử bản Go vài ngày; ổn thì gỡ toàn bộ PHP và chuyển `public/assets/` sang `web/static/` |
-| **Lưu ý khi port bảng công** | ✅ Đã mang đủ sang Go cả ba: `CalendarSource()` (đếm dòng, có nguồn dự phòng), `NormalizeDaytype()` (2025 ghi `V1`, 2026 ghi `1`), và mốc chặn `PunchDateRange()`. Đối chiếu 4 kỳ khác nhau đều khớp — nhưng đây vẫn là ba chỗ dễ hỏng nhất nếu sau này sửa |
+| **Phase hiện tại** | **Đã chốt Node.js là bản duy nhất** — xem [`rules/js-architecture.md`](../rules/js-architecture.md) |
+| **Task đang mở** | Không có. Bản PHP và Go đã gỡ khỏi repo ngày 2026-08-18; tài liệu `.claude/rules/` đã viết lại theo Node |
+| **Việc tiếp theo đề xuất** | Dùng bản Node vài ngày để bắt lỗi vận hành. Sau đó quay lại các blocker còn mở (B1 đổi mật khẩu `sa`, B5 UI quản trị tài khoản, B8 thiếu định nghĩa 6 mã ca) |
+| **Lưu ý khi sửa bảng công** | Ba chỗ dễ hỏng nhất khi đụng vào: `calendarSource()` (đếm dòng, có nguồn dự phòng), `normalizeDaytype()` (2025 ghi `V1`, 2026 ghi `1`), và mốc chặn `punchDateRange()` |
 
-## 1b. Ba bản song song
+## 1b. Chỉ còn một bản
 
-Cùng một ứng dụng hiện có **ba bản chạy được**, cùng đọc một CSDL và dùng chung `public/assets/`:
+Trước 2026-08-18 repo có ba bản song song (PHP / Go / Node). Nay chỉ còn **Node.js** —
+`npm start`, cổng 8080. Bản PHP và Go đã bị gỡ; tra lại code cũ thì xem lịch sử git,
+commit `6ac59a4` là commit cuối còn đủ cả ba.
 
-| Bản | Chạy bằng | Kiến trúc | Trạng thái |
-|---|---|---|---|
-| PHP | Laragon | [`architecture-workflow.md`](../rules/architecture-workflow.md) | bản gốc, vẫn nguyên vẹn |
-| Go | `hrm_au.exe` cổng 8080 | [`go-architecture.md`](../rules/go-architecture.md) | đủ 10 trang, đối chiếu khớp PHP 100% |
-| Node.js | `npm start` cổng 8080 | [`js-architecture.md`](../rules/js-architecture.md) | đủ 10 trang, đối chiếu khớp Go 100% |
-
-**Go và Node cùng nghe cổng 8080 — không chạy đồng thời.** Chủ dự án cần chốt giữ bản nào;
-giữ cả ba lâu dài nghĩa là mỗi lần sửa nghiệp vụ phải sửa ba nơi.
+Thư mục `public/assets/` **giữ nguyên vị trí** (bản Go từng định chuyển sang `web/static/` vì
+nó nhúng asset vào binary; Node phục vụ thẳng qua `express.static` nên không cần chuyển).
 
 ## 2. Trạng thái repo
 
-- Nhánh: `feat/chuyen-sang-go` (tách từ `feat/dang-nhap-va-nhat-ky`)
-- Bản PHP **vẫn nguyên vẹn**; bản Go chạy ở cổng 8080 (`hrm_au.exe`)
-- Chưa xoá file PHP nào — chờ chủ dự án dùng thử bản Go trước
+- Nhánh: `feat/chuyen-sang-js` — **chưa merge vào `main`**
+- Cây thư mục còn lại: `server.js`, `src/`, `public/assets/`, `config/config.local.json`, `database/`, `.claude/`
+- Đã gỡ: `bootstrap.php`, `app/`, `public/*.php`, `config/config.php`, `config/config.local.php`,
+  `main.go`, `go.mod`, `go.sum`, `internal/`, `templates/`, `hrm_au.exe`, `rules/go-architecture.md`
+- Credential nay chỉ còn một chỗ: `config/config.local.json` (gitignore, và đã thêm vào `.claudeignore`)
 - Tài khoản `thieuxk` (vai trò admin) đã tạo 2026-08-17, migration ở `database/2026-08-17_them_tai_khoan_thieuxk.sql`
 
 ## 3. Blockers
@@ -42,7 +40,7 @@ giữ cả ba lâu dài nghĩa là mỗi lần sửa nghiệp vụ phải sửa 
 |---|---|---|---|
 | B1 | Mật khẩu `sa` **vẫn nằm trong lịch sử git** (commit `a9aed19`). Ứng dụng đã thôi dùng `sa` (xem B4), nhưng mật khẩu cũ vẫn hợp lệ và vẫn nằm trong lịch sử — xoá file không xoá được lịch sử | Ai đọc được repo là có toàn quyền SQL Server | Chủ dự án — **đổi mật khẩu `sa`**. Đây là việc duy nhất còn lại của B1; kiểm job `Sync_Employees_HRMS_to_HRM_AU2` và các app khác có đang dùng `sa` không trước khi đổi |
 | B2 | ~~Chưa có cơ chế xác thực người dùng~~ — **đã xong 2026-08-14**: bảng `app_users` + session PHP, mọi entry point gọi `requireAuth()` | — | Đã quyết: bảng user riêng, không AD/LDAP |
-| B4 | ~~SQL login riêng~~ — **đã xong 2026-08-14**: app chạy bằng `hrm_au_app` (`sysadmin = 0`), đã kiểm chứng không ghi được vào `hrms_*`/`zk_*`, không mở được CSDL khác | — | Mật khẩu nằm ở `config/config.local.php` (đã gitignore) |
+| B4 | ~~SQL login riêng~~ — **đã xong 2026-08-14**: app chạy bằng `hrm_au_app` (`sysadmin = 0`), đã kiểm chứng không ghi được vào `hrms_*`/`zk_*`, không mở được CSDL khác | — | Mật khẩu nằm ở `config/config.local.json` (đã gitignore) |
 | B5 | Chỉ có 1 tài khoản `admin` với mật khẩu tạm trong migration; chưa có UI tạo tài khoản cho người khác | Chưa giao được cho nhiều người dùng | Chủ dự án — quyết cần trang quản trị tài khoản hay tạo tay bằng SQL |
 | B3 | Không có DB staging | Mọi thao tác dev chạy trên `10.0.60.33/HRM_AU2` thật | Chủ dự án / IT hạ tầng |
 | B6 | **Phân ca 05–12/2025 là số liệu rỗng ruột**: số ca khác nhau trong `KQ_CALENDAR_2025` tụt từ 17–20 (T1–T4) xuống **2** (T9–T12), số dòng ca đêm về **0** từ T7. *(Phần 2026 đã được giải quyết — xem Decision Log 2026-08-17.)* | Bảng công 05–12/2025 **trông như có ca nhưng số liệu sai** với người làm ca đêm/ca V — nguy hiểm hơn kỳ trống vì không có cảnh báo nào | Chủ dự án đã chốt **không sửa quá khứ**. Nếu sau này cần, phải đồng bộ lại 05–12/2025 từ nguồn thật |
@@ -55,6 +53,7 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-18 | **Gỡ hẳn bản PHP và bản Go, giữ Node.js làm bản duy nhất** | Chủ dự án chốt đi theo JS. Giữ ba bản nghĩa là mỗi thay đổi nghiệp vụ phải làm ba lần — chi phí đó không đổi lại được gì | Repo còn `server.js` + `src/` + `public/assets/`. Đã kiểm: bản Node đủ 10 trang, mọi route trả 302 về `/login`, asset phục vụ đúng. `.claude/rules/go-architecture.md` xoá; `architecture-workflow.md` và `coding-standards.md` viết lại theo Node; `js-architecture.md` thành tài liệu kiến trúc chính. **Mất khả năng đối chiếu chéo giữa các bản** — từ nay sai số nghiệp vụ chỉ phát hiện được bằng kiểm thử tay |
 | 2026-08-18 | **Port thêm bản Node.js** (Express + Nunjucks + mssql) song song bản Go | Chủ dự án yêu cầu đổi sang JS sau khi bản Go đã xong | Ba bản cùng tồn tại, Node và Go cùng cổng 8080. Phụ thuộc nhảy từ 2 gói (Go) lên **~128 gói** kể cả gián tiếp. Cần chốt giữ một bản, nếu không mỗi thay đổi nghiệp vụ phải làm ba lần |
 | 2026-08-18 | Bản Node **bắt buộc** đặt `options.useUTC = false` cho driver mssql | tedious mặc định coi cột `datetime` là UTC → giờ quẹt lệch 7 tiếng so với khung ca dựng theo giờ địa phương | Quên là gần như mọi ngày thành "đi trễ", giờ công tụt gần về 0 mà bảng vẫn trông hợp lý. Lỗi này đã thực sự xảy ra và chỉ lộ ra khi đối chiếu số với bản Go |
 | 2026-08-17 | **Bảng công CẮT THẬT giờ hiển thị để mỗi tuần ≤ `max_week_hours` (66h)**, không chỉ tô màu cảnh báo như trước. Thứ tự: thứ bảy trước (tăng ca rồi giờ công), sau đó tăng ca các ngày khác, cắt từ ngày muộn nhất ngược lên. **Không bao giờ cắt giờ công chuẩn T2–T6** | Yêu cầu vận hành: số hiện ra phải là số đã tuân trần | **Số trên bảng công không còn là giờ làm thực tế** — ai đối chiếu với lương phải biết điều này. Cột "Cần cắt" đổi tên thành "Đã cắt" và mang số THỰC SỰ cắt được; cột "Tuần vượt" đo TRƯỚC khi cắt nên vẫn lộ ra tuần nào bị can thiệp. Ô bị cắt sạch hiện `0` kèm chú thích, không để trống |
@@ -89,18 +88,15 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 ## 5. Ghi chú cho phiên sau
 
-- **Bản Go:** `go build -o hrm_au.exe .` rồi `HRM_DEV=1 ./hrm_au.exe` → http://localhost:8080.
-  Go cài ở `C:\Program Files\Go\bin`, thêm vào `PATH` nếu shell chưa thấy. Credential nằm ở
-  `config/config.local.json` (đã gitignore, nội dung giống `config.local.php`).
-- **Trang mới bên Go cần đăng nhập** → đăng ký route bằng `a.requireAuth(...)` trong
-  `internal/handler/routes.go`; endpoint AJAX dùng `a.requireAuthJSON(...)` để trả JSON 401.
-  Handler trả `(*int, string)` = số dòng nhân sự + mã nhân viên đã xem, middleware tự ghi nhật ký.
+- **Chạy:** `npm install` rồi `npm start` → http://localhost:8080. Đang sửa giao diện thì
+  `HRM_DEV=1 npm start` (tắt cache template) hoặc `npm run dev` (tự nạp lại khi sửa code).
+- **Trang mới cần đăng nhập** → bọc handler bằng `loginRequired(...)` trong `src/routes/middleware.js`;
+  endpoint AJAX dùng `loginRequiredJson(...)` để trả JSON 401; trang chỉ dành cho admin thì
+  `adminOnly(...)` / `adminOnlyJson(...)`. Handler trả `{ body, rows, target }` — middleware tự ghi
+  nhật ký từ `rows` (số dòng nhân sự) và `target` (mã nhân viên đã xem); trang không đọc dữ liệu
+  nhân sự thì `rows: null`.
 - Chưa có test tự động → sau mỗi thay đổi ở trang danh sách, chạy tay checklist trong
   [phase1-core-features.md](phase1-core-features.md) mục "Kiểm thử tay".
-- `config.local.php` **không có trong repo** (đã gitignore). Máy mới cần tạo lại nếu muốn
-  ghi đè cấu hình kết nối.
-- **Trang mới cần đăng nhập** → entry point phải có `require APP_PATH . '/Services/AuthService.php';`
-  rồi `$user = requireAuth();` (endpoint `*_data.php` dùng `requireAuth(true)` để trả JSON 401),
-  và truyền `'user' => $user` cho `layouts/header` thì mới hiện chip người dùng + nút đăng xuất.
-  Trang trả về nhiều dữ liệu nhân sự thì gọi thêm `auditRows(count($data['rows']))`.
-- Tài khoản đầu tiên: `admin` / `HrmAu@2026-doi-ngay` — **phải đổi** tại `account.php`.
+- `config/config.local.json` **không có trong repo** (đã gitignore). Máy mới phải tạo lại,
+  nếu không `src/config.js` chỉ có giá trị mặc định và không kết nối được CSDL.
+- Tài khoản đầu tiên: `admin` / `HrmAu@2026-doi-ngay` — **phải đổi** tại `/account`.

@@ -2,7 +2,7 @@
 
 /**
  * Điểm khởi động ứng dụng: nạp cấu hình, mở CSDL, dựng router, chạy HTTP server.
- * KHÔNG chứa logic nghiệp vụ, KHÔNG in HTML — tương đương vai trò bootstrap.php của bản PHP.
+ * KHÔNG chứa logic nghiệp vụ, KHÔNG in HTML.
  *
  * Chạy:  npm start        (hoặc npm run dev để tự nạp lại khi sửa code)
  */

@@ -1,13 +1,8 @@
-config/config.local.php
-config.local.php
+# Credential thật — không bao giờ commit
 config/config.local.json
-*.log
-.DS_Store
 
-# Binary build ra từ mã Go
-/hrm_au
-/hrm_au.exe
-
-# Phu thuoc cua ban Node
+# Phụ thuộc của Node
 /node_modules/
 
+*.log
+.DS_Store

@@ -1,9 +1,8 @@
 # .claudeignore — loại thư mục/tệp rác khỏi phạm vi quét để tiết kiệm token.
 # Khác với .gitignore: file này chỉ ảnh hưởng tới việc Claude đọc/quét dự án.
 
-# ---- Phụ thuộc & build (dự án hiện KHÔNG dùng, liệt kê phòng khi phát sinh) ----
+# ---- Phụ thuộc & build ----
 node_modules/
-vendor/
 bower_components/
 dist/
 build/
@@ -19,14 +18,10 @@ out/
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
-composer.lock
 
 # ---- Kết quả test & phân tích ----
 coverage/
 .nyc_output/
-.phpunit.result.cache
-.php-cs-fixer.cache
-.phpstan.cache/
 
 # ---- Log & file tạm ----
 *.log
@@ -40,7 +35,8 @@ temp/
 *~
 
 # ---- Bí mật & cấu hình cục bộ (KHÔNG được đọc/đưa vào ngữ cảnh) ----
-config.local.php
+config/config.local.json
+config.local.json
 .env
 .env.*
 *.pem

@@ -1,33 +1,35 @@
 # Kiến trúc Node.js — HRM_AU
 
-> **Trạng thái: bản Node.js chạy song song với bản Go và bản PHP.** Cả ba cùng đọc một CSDL,
-> cùng dùng `public/assets/`. Bản Node nghe cổng 8080 (giống Go) — **không chạy đồng thời hai bản**.
+> **Đây là bản duy nhất của ứng dụng.** Bản PHP và bản Go đã bị gỡ ngày 2026-08-18 sau khi
+> bản Node đối chiếu khớp 100% trên dữ liệu thật (xem mục 6). Cần tra code cũ thì xem lịch sử
+> git — commit `6ac59a4` là commit cuối còn đủ cả ba bản.
 >
 > Các quy tắc **phân lớp**, **git flow**, **quy trình mỗi thay đổi** ở
-> [`architecture-workflow.md`](architecture-workflow.md) vẫn áp dụng nguyên vẹn.
+> [`architecture-workflow.md`](architecture-workflow.md) áp dụng nguyên vẹn.
 
-## 1. Ánh xạ lớp giữa ba bản
+## 1. Phân lớp
 
-| Lớp | PHP | Go | Node.js |
-|---|---|---|---|
-| Khởi tạo | `bootstrap.php` | `main.go` | `server.js` |
-| Entry / Controller | `public/*.php` | `internal/handler/` | `src/routes/` |
-| Service | `app/Services/` | `internal/service/` | `src/services/` |
-| Repository | `app/Repositories/` | `internal/repository/` | `src/repositories/` |
-| View | `app/Views/` | `templates/*.gohtml` | `src/templates/*.njk` |
-| Helper view | `app/Helpers/functions.php` | `internal/view/` | `src/viewHelpers.js` |
-| Hạ tầng DB | `app/Support/Database.php` | `internal/database/` | `src/db.js` |
-| Cấu hình | `config/config.php` | `internal/config/` | `src/config.js` |
-| Asset | `public/assets/` | dùng chung | dùng chung |
+| Lớp | Vị trí |
+|---|---|
+| Khởi tạo | `server.js` |
+| Entry / Controller | `src/routes/` |
+| Service | `src/services/` |
+| Repository | `src/repositories/` |
+| View | `src/templates/*.njk` |
+| Helper view | `src/viewHelpers.js` |
+| Hạ tầng DB | `src/db.js` |
+| Cấu hình | `src/config.js` |
+| Asset | `public/assets/` |
 
-**Luồng phụ thuộc một chiều giữ nguyên:** `server` → `routes` → `services` → `repositories` → `db`.
+**Luồng phụ thuộc một chiều:** `server` → `routes` → `services` → `repositories` → `db`.
 
 ## 2. Cây thư mục
 
 ```
 server.js                   nạp config + DB + router; đăng ký middleware, session, 404, error handler
 package.json                6 phụ thuộc trực tiếp (xem mục 3)
-config/config.local.json    credential thật — ĐÃ GITIGNORE (dùng chung với bản Go)
+config/config.local.json    credential thật — ĐÃ GITIGNORE
+database/                   script SQL thay đổi schema
 src/
  ├─ config.js               giá trị mặc định + ghi đè từ config.local.json
  ├─ db.js                   hai pool: HRM_AU2 và HRMS (khác collation nên phải tách kết nối)
@@ -47,21 +49,21 @@ src/
      ├─ sync/               index
      ├─ auth/               login · account
      └─ errors/             message
+public/assets/              CSS/JS cho trình duyệt, phục vụ qua express.static tại /assets
 ```
 
 ## 3. Phụ thuộc
 
-Sáu gói trực tiếp, mỗi gói một lý do. `npm install` kéo về **~128 gói** kể cả gián tiếp — đó là
-cái giá của hệ sinh thái Node, khác hẳn Go (2 gói) và PHP (0 gói).
+Sáu gói trực tiếp, mỗi gói một lý do. `npm install` kéo về **~128 gói** kể cả gián tiếp.
 
 | Gói | Vì sao cần |
 |---|---|
 | `express` | định tuyến, middleware |
-| `nunjucks` | template; cú pháp gần Jinja/Go template nên chuyển qua lại dễ |
+| `nunjucks` | template; cú pháp gần Jinja nên dễ đọc |
 | `mssql` | driver SQL Server (Node không có sẵn); dùng tedious, thuần JS, không cần ODBC |
 | `express-session` | phiên đăng nhập |
 | `cookie-parser` | đọc cookie `pp` / `pp_manual` của bộ chọn số dòng |
-| `bcryptjs` | đọc hash `$2y$` do PHP sinh; thuần JS nên không cần trình biên dịch |
+| `bcryptjs` | đọc hash `$2y$` do bản PHP cũ sinh ra; thuần JS nên không cần trình biên dịch |
 
 Thêm gói mới phải hỏi `system-architect` trước.
 
@@ -77,22 +79,23 @@ Thêm gói mới phải hỏi `system-architect` trước.
 | 6 | Fragment AJAX render qua `app.locals.render(...)`, đúng template mà trang chính `include` — không viết lặp HTML |
 | 7 | Handler trả `{ body, rows, target }` (hoặc `{ payload, ... }` cho JSON) để middleware ghi nhật ký. Trang không đọc dữ liệu nhân sự thì `rows: null` |
 | 8 | Repository/service là `async` — quên `await` sẽ trả `Promise` vào template và in ra `[object Promise]` |
+| 9 | Tối đa **2000 mã** mỗi câu lệnh có `IN (...)`: SQL Server chỉ nhận 2100 tham số, phải chừa chỗ cho `@from`/`@to` |
 
-## 5. Khác biệt kỹ thuật — đừng chép nhầm giữa ba bản
+## 5. Cạm bẫy kỹ thuật — phải nhớ
 
-| Điểm | PHP | Go | Node.js |
-|---|---|---|---|
-| **Múi giờ khi đọc `datetime`** | PDO trả chuỗi giờ địa phương | driver trả giờ địa phương | **tedious mặc định coi là UTC** → phải đặt `options.useUTC = false` trong `src/db.js` |
-| Placeholder lặp lại | `pdo_sqlsrv` **cấm** → tách `:q1/:q2/:q3` | cho phép `@q` | cho phép `@q` |
-| Phiên đăng nhập | file session, sống qua restart | map trong tiến trình | `express-session` MemoryStore — **restart là mất phiên**, trừ khi đặt `auth.secret_key` cố định và đổi sang kho lưu khác |
-| Nhãn hash bcrypt | sinh `$2y$` | `x/crypto` sinh `$2a$` | `bcryptjs` sinh `$2b$`; cả ba đổi nhãn trước khi so |
-| Nhớ nguồn phân ca | `static`, hết request là quên | cache 5 phút | cache 5 phút (`CACHE_TTL_MS`) |
+| Điểm | Nội dung |
+|---|---|
+| **Múi giờ khi đọc `datetime`** | tedious **mặc định coi là UTC** → bắt buộc đặt `options.useUTC = false` trong `src/db.js` |
+| Phiên đăng nhập | `express-session` MemoryStore — **restart là mất phiên**, trừ khi đặt `auth.secret_key` cố định và đổi sang kho lưu khác |
+| Nhãn hash bcrypt | `bcryptjs` sinh `$2b$`, hash cũ trong DB là `$2y$` — phải đổi nhãn trước khi so |
+| Nhớ nguồn phân ca | tiến trình sống lâu nên cache có hạn 5 phút (`CACHE_TTL_MS`); không có nó thì dữ liệu HRMS mới sẽ không bao giờ được nhận ra |
+| Sàn kỳ `period_min` | Chặn ở service, **không chỉ** đặt `min=` trên ô chọn tháng — thuộc tính `min` chỉ là gợi ý của trình duyệt, gõ thẳng `?month=2023-05` vào URL vẫn lọt |
 
 > **Cạm bẫy `useUTC`**: quên nó thì mọi ô công lệch đúng 7 tiếng — gần như mọi ngày thành
 > "đi trễ", giờ công tụt gần về 0, mà bảng vẫn hiện số liệu trông hợp lý. Đây là lỗi đã thực sự
 > xảy ra khi port và chỉ lộ ra khi đối chiếu số với bản Go.
 
-## 6. Kết quả đối chiếu với bản Go
+## 6. Kết quả đối chiếu (trước khi gỡ hai bản kia)
 
 Chạy trực tiếp service của cả hai bản trên **cùng dữ liệu thật**, in cùng cấu trúc JSON rồi so:
 
@@ -103,7 +106,22 @@ Chạy trực tiếp service của cả hai bản trên **cùng dữ liệu th�
 
 Chương trình đối chiếu đã xoá sau khi dùng.
 
-## 7. Lệnh hay dùng
+## 7. Route
+
+| Trang | Route |
+|---|---|
+| Đăng nhập / đăng xuất | `/login`, `/logout` |
+| Tài khoản cá nhân | `/account` |
+| Tổng quan | `/` |
+| Danh sách nhân viên | `/employees`, `/employees/data` |
+| Chi tiết nhân viên | `/employee?code=` |
+| Chấm công | `/attendance`, `/attendance/data` |
+| Bảng công tháng | `/timesheet`, `/timesheet/data` |
+| Bảng công theo ngày | `/daily-grid`, `/daily-grid/data` |
+| Log đồng bộ | `/sync-logs` |
+| Nhật ký truy cập (chỉ admin) | `/access-logs`, `/access-logs/data` |
+
+## 8. Lệnh hay dùng
 
 ```bash
 npm install                 # cài phụ thuộc

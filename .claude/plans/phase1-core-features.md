@@ -2,7 +2,7 @@
 
 **Trạng thái: ✅ Xong phần chính.** 4 trang đã chạy. Phần còn lại liệt kê ở mục 6.
 
-## 1. Dashboard — `index.php`
+## 1. Dashboard — `/`
 
 | Thành phần | Nguồn dữ liệu |
 |---|---|
@@ -12,19 +12,19 @@
 
 Toàn trang bọc trong `try/catch` — mất kết nối DB thì hiện `alert-error`, không trắng trang.
 
-## 2. Danh sách nhân viên — `employees.php` + `employees_data.php`
+## 2. Danh sách nhân viên — `/employees` + `/employees/data`
 
 Đây là trang phức tạp nhất. **Kiến trúc dùng chung giữa render đầy đủ và AJAX:**
 
 ```
-employees.php        → view('employees/index')     ─┐
-                                                    ├─ cùng gọi → resolveEmployeesListing($_GET)
-employees_data.php   → renderToString(...) + JSON  ─┘            [app/Services/EmployeesQueryService.php]
+GET /employees        → render('employees/index')  ─┐
+                                                    ├─ cùng gọi → employees.resolve(req, res, cfg)
+GET /employees/data   → panelJson(...) trả JSON    ─┘            [src/services/employees.js]
                                                                              ↓
-                                        cùng render → app/Views/employees/panel.php  (fragment HTML)
+                                        cùng render → src/templates/employees/panel.njk  (fragment HTML)
 
-app/Views/employees/index.php  in trạng thái ban đầu ra data-is-manual / data-per-page
-assets/employees.js            đọc dataset, điều khiển toàn bộ AJAX (file JS tĩnh, không nhúng PHP)
+src/templates/employees/index.njk  in trạng thái ban đầu ra data-is-manual / data-per-page
+public/assets/employees.js         đọc dataset, điều khiển toàn bộ AJAX (JS tĩnh, không nhúng biến server)
 ```
 
 ### 2.1 Bộ lọc
@@ -42,7 +42,7 @@ assets/employees.js            đọc dataset, điều khiển toàn bộ AJAX (
 
 ### 2.2 Hành vi bắt buộc (đã chốt, không được làm mất khi sửa)
 
-- **Không full page reload.** Mọi thao tác đi qua `fetch('employees_data.php?…')`.
+- **Không full page reload.** Mọi thao tác đi qua `fetch('/employees/data?…')`.
 - **Event delegation trên `document`** — listener phải sống sót qua các lần thay `innerHTML`.
 - **URL luôn đồng bộ** bằng `history.pushState`; `popstate` xử lý nút Back/Forward.
 - **Fallback:** `fetch` lỗi → `location.href` điều hướng thật, không để kẹt trang.
@@ -50,19 +50,19 @@ assets/employees.js            đọc dataset, điều khiển toàn bộ AJAX (
 - **Auto-fit số dòng/trang:** JS đo chiều cao thật của `.table-wrap` và 1 hàng, tính số dòng vừa khít,
   ghi cookie `pp`, nạp lại. Đo sau **2 lần `requestAnimationFrame`** (đợi layout ổn định),
   giới hạn `fitTries = 4` để không lặp vô hạn.
-- **Link "Chi tiết" (`employee.php?…`) không bị chặn** — điều hướng bình thường.
+- **Link "Chi tiết" (`/employee?code=…`) không bị chặn** — điều hướng bình thường.
 
 ### 2.3 Bảng
 
 `table-layout: fixed` + `colgroup` chia tỉ lệ 8 cột; nội dung dài cắt bằng `…` kèm `title`.
 Chỉ khối bảng cuộn nội bộ — filter và pager luôn nằm trong khung nhìn.
 
-## 3. Chi tiết nhân viên — `employee.php`
+## 3. Chi tiết nhân viên — `/employee?code=`
 
-Tra theo `?code=`, gọi `findEmployee()` (`SELECT *`). View `employees/show.php` in 19 trường
-qua helper `detailRow()`. Không tìm thấy → hiện thông báo, không lỗi 500.
+Tra theo `?code=`, gọi `findEmployee()` (`SELECT *`). Template `employees/show.njk` in 19 trường
+qua macro `detailRow()`. Không tìm thấy → hiện thông báo, không lỗi 500.
 
-## 4. Log đồng bộ — `sync-logs.php`
+## 4. Log đồng bộ — `/sync-logs`
 
 50 lần chạy gần nhất qua `listSyncLogs(50)`. Badge màu theo `status`:
 `SUCCESS` → xanh, `FAILED` → đỏ, còn lại → trung tính.
@@ -90,4 +90,4 @@ Chạy checklist này sau **mọi** thay đổi chạm vào trang danh sách:
 | Trang chi tiết chưa dùng AJAX | Đang là trang riêng, tải lại toàn bộ. Cân nhắc chuyển sang modal/panel để đồng bộ với quy ước view 100% JS |
 | Chưa có trạng thái "đang tải" | Khi mạng chậm, bảng đứng im không có phản hồi thị giác |
 | Tìm kiếm dùng `LIKE '%…%'` | Không dùng được index → chậm dần khi bảng lớn. Cân nhắc full-text index nếu tra cứu chậm |
-| Chưa xử lý phân trang khi `total` rất lớn ở chế độ "Tất cả" | `perPage = $total` nạp toàn bộ vào bộ nhớ |
+| Chưa xử lý phân trang khi `total` rất lớn ở chế độ "Tất cả" | `perPage = total` nạp toàn bộ vào bộ nhớ |

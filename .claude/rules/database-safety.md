@@ -11,7 +11,7 @@
 | CSDL | Microsoft SQL Server — `10.0.60.33` / `HRM_AU2` |
 | **Đây là CSDL THẬT** | **Không có staging.** Máy dev trỏ thẳng vào server production. Mọi lệnh ghi đều là ghi thật |
 | Chủ sở hữu dữ liệu nhân sự | Job SQL Agent `Sync_Employees_HRMS_to_HRM_AU2`, chạy 06:00 hằng ngày |
-| Vai trò của ứng dụng web | **Chỉ đọc.** Không có `INSERT`/`UPDATE`/`DELETE` nào trong codebase — kiểm chứng được bằng cách grep `app/Repositories/` |
+| Vai trò của ứng dụng web | **Chỉ đọc.** Không có `INSERT`/`UPDATE`/`DELETE` nào trong codebase — kiểm chứng được bằng cách grep `src/repositories/` |
 
 ## 2. Quy tắc tuyệt đối
 
@@ -90,25 +90,25 @@ SELECT COUNT(*) AS sau_khi_chay FROM dbo.<bảng>;
 
 | # | Quy tắc |
 |---|---|
-| 1 | Prepared statement cho **mọi** giá trị. Nội suy chỉ cho tên cột từ whitelist và số đã `(int)` |
-| 2 | Cột sắp xếp mới → **phải** thêm vào hằng `SORTABLE` (`app/Repositories/EmployeeRepository.php`) |
-| 3 | `pdo_sqlsrv` không cho tái dùng named placeholder → tách `:q1`, `:q2`, `:q3` |
+| 1 | Tham số `@tên` cho **mọi** giá trị. Nội suy chỉ cho tên cột từ whitelist và số đã `Number()` |
+| 2 | Cột sắp xếp mới → **phải** thêm vào hằng `SORTABLE` (`src/repositories/employee.js`) |
+| 3 | Đặt tên tham số theo cột (`@q`, `@from`); tối đa 2000 mã mỗi câu `IN (...)` vì SQL Server chỉ nhận 2100 tham số |
 | 4 | SQL Server cấm lặp cột trong `ORDER BY` → chỉ thêm cột phụ khi khác cột chính |
-| 5 | Phân trang dùng `OFFSET … ROWS FETCH NEXT … ROWS ONLY` (đã ép `(int)`) |
+| 5 | Phân trang dùng `OFFSET … ROWS FETCH NEXT … ROWS ONLY` (đã ép `Number()`) |
 | 6 | Truy vấn mới phải **nêu rõ điều kiện `is_active`** — bỏ sót sẽ lẫn nhân viên đã nghỉ vào số liệu |
 | 7 | Không `SELECT *` ở truy vấn danh sách. `findEmployee()` dùng `*` vì trang chi tiết cần toàn bộ cột |
 | 8 | Lọc/sắp xếp theo cột mới → kiểm tra có index không trước khi ship |
 
 ## 6. Credential — nợ đang mở
 
-**Vấn đề:** `config.php` chứa tài khoản `sa` kèm mật khẩu và **đã được commit vào git**.
+**Vấn đề:** `config/config.php` (bản PHP, đã gỡ) chứa tài khoản `sa` kèm mật khẩu và **đã được commit vào git**.
 Đây là tài khoản toàn quyền trên toàn bộ SQL Server, không chỉ `HRM_AU2`.
 
 **Hướng xử lý (cần chủ dự án quyết — blocker B1):**
 
 1. Tạo SQL login riêng cho ứng dụng, quyền **chỉ `SELECT`** trên 2 bảng `hrms_*`.
-2. Chuyển credential sang `config.local.php` (đã gitignore).
-3. Để `config.php` chỉ còn giá trị mặc định vô hại / rỗng.
+2. Chuyển credential sang `config/config.local.json` (đã gitignore).
+3. Để `src/config.js` chỉ còn giá trị mặc định vô hại / rỗng.
 4. Đổi mật khẩu `sa` — nó đã nằm trong lịch sử git, xoá file bây giờ **không xoá được lịch sử**.
 
 **Trong lúc chờ:** không push repo này lên bất kỳ remote công khai nào.
@@ -117,7 +117,7 @@ SELECT COUNT(*) AS sau_khi_chay FROM dbo.<bảng>;
 
 Đừng sửa dữ liệu. Chẩn đoán theo thứ tự:
 
-1. Mở `sync-logs.php` — lần chạy gần nhất `SUCCESS` hay `FAILED`? Chạy lúc nào?
+1. Mở trang `/sync-logs` — lần chạy gần nhất `SUCCESS` hay `FAILED`? Chạy lúc nào?
 2. So `source_rows` với `rows_inserted + rows_updated` — lệch nhiều là dấu hiệu job lỗi giữa chừng.
 3. `rows_deactivated` tăng đột biến → nguồn HRMS có thể đã trả thiếu dữ liệu, **không phải**
    nhân viên nghỉ hàng loạt.

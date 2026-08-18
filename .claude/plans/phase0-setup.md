@@ -1,3 +1,7 @@
+> ⚠️ **Tài liệu sử liệu — mô tả bản PHP đã gỡ ngày 2026-08-18.** Giữ lại vì phần *quyết định*
+> (cấu trúc bảng, chỉ mục, quy ước cấu hình, cách job đồng bộ chạy) vẫn còn hiệu lực; riêng
+> tên file và cách chạy thì đã thay bằng bản Node — xem [`rules/js-architecture.md`](../rules/js-architecture.md).
+
 # Phase 0 — Khung dự án & CSDL
 
 **Trạng thái: ✅ Đã hoàn tất.** File này ghi lại *những gì thực sự đã dựng* để phiên sau
