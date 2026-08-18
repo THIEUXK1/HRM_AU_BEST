@@ -1,0 +1,77 @@
+{# Mảnh dùng lại giữa nhiều trang. #}
+
+{#
+    Khối phân trang dùng chung cho mọi trang danh sách.
+      paging   — services/paging.Paging
+      args     — query string hiện tại
+      pagePath — đường dẫn trang, để dựng link
+      unit     — đơn vị đếm ("nhân viên", "lượt truy cập"…)
+      prefix   — chuỗi đứng trước phần "hiển thị x–y" (vd. "Tháng 2026-08")
+#}
+{% macro pager(paging, args, pagePath, unit, prefix="") %}
+<div class="pager">
+    <div class="pager-info">
+        {% if paging.total %}
+            {% if prefix %}{{ prefix }} · {% endif %}
+            hiển thị <strong>{{ paging.from_row | num }}</strong>–<strong>{{ paging.to_row | num }}</strong>
+            trên tổng <strong>{{ paging.total | num }}</strong> {{ unit }}
+        {% else %}
+            Không có dữ liệu
+        {% endif %}
+    </div>
+
+    {% if paging.pages > 1 %}
+    <div class="pager-links">
+        {% if paging.page > 1 %}
+            <a href="{{ qs(args, {'page': 1}, pagePath) }}">« Đầu</a>
+            <a href="{{ qs(args, {'page': paging.page - 1}, pagePath) }}">‹ Trước</a>
+        {% else %}
+            <span class="is-disabled">« Đầu</span>
+            <span class="is-disabled">‹ Trước</span>
+        {% endif %}
+
+        {% for n in paging.page_numbers %}
+            {% if n == paging.page %}
+                <span class="is-current">{{ n }}</span>
+            {% else %}
+                <a href="{{ qs(args, {'page': n}, pagePath) }}">{{ n }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if paging.page < paging.pages %}
+            <a href="{{ qs(args, {'page': paging.page + 1}, pagePath) }}">Sau ›</a>
+            <a href="{{ qs(args, {'page': paging.pages}, pagePath) }}">Cuối »</a>
+        {% else %}
+            <span class="is-disabled">Sau ›</span>
+            <span class="is-disabled">Cuối »</span>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+
+{# Một ô nhãn–giá trị trong lưới chi tiết. Giá trị rỗng hiển thị là "—". #}
+{% macro detailRow(label, value) %}
+<div class="detail-row">
+    <div class="detail-label">{{ label }}</div>
+    <div class="detail-value">{{ value | dash }}</div>
+</div>
+{% endmacro %}
+
+
+{# Dropdown "số dòng / trang". choices là danh sách số được phép chọn. #}
+{% macro perPageSelect(paging, choices, allowAll=true) %}
+<div class="field">
+    <label for="pp">Hiển thị</label>
+    <select id="pp" name="pp">
+        <option value=""{% if not paging.is_manual %} selected{% endif %}>Vừa màn hình (tự động)</option>
+        {% for n in choices %}
+        <option value="{{ n }}"{% if paging.is_manual and paging.pp_effective == (n | string) %} selected{% endif %}>{{ n }} dòng / trang</option>
+        {% endfor %}
+        {% if allowAll %}
+        <option value="all"{% if paging.show_all %} selected{% endif %}>Tất cả</option>
+        {% endif %}
+    </select>
+</div>
+{% endmacro %}

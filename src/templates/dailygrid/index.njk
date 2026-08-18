@@ -1,0 +1,12 @@
+{# Khung trang bảng công theo ngày (mẫu HRM). Nội dung do assets/list-view.js nạp lại qua AJAX. #}
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+<div class="panel" id="dailygrid-panel" data-list-view
+     data-endpoint="/daily-grid/data"
+     data-page="/daily-grid"
+     data-is-manual="{{ '1' if s.paging.is_manual else '0' }}"
+     data-per-page="{{ s.paging.per_page }}">
+{% include "dailygrid/panel.njk" %}
+</div>
+{% endblock %}

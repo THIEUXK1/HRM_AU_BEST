@@ -7,3 +7,7 @@ config/config.local.json
 # Binary build ra từ mã Go
 /hrm_au
 /hrm_au.exe
+
+# Phu thuoc cua ban Node
+/node_modules/
+

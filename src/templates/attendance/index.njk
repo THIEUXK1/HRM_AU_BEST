@@ -1,0 +1,12 @@
+{# Khung trang chấm công. Nội dung do assets/list-view.js nạp lại qua AJAX. #}
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+<div class="panel" id="attendance-panel" data-list-view
+     data-endpoint="/attendance/data"
+     data-page="/attendance"
+     data-is-manual="{{ '1' if s.paging.is_manual else '0' }}"
+     data-per-page="{{ s.paging.per_page }}">
+{% include "attendance/panel.njk" %}
+</div>
+{% endblock %}

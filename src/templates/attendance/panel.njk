@@ -1,0 +1,171 @@
+{#
+    Nội dung bên trong #attendance-panel: form lọc + bảng + phân trang.
+    Dùng chung cho render đầy đủ (/attendance) và AJAX (/attendance/data).
+#}
+{% import "layouts/macros.njk" as ui %}
+
+{% if s.error %}
+    <div class="alert alert-error">Không đọc được dữ liệu: {{ s.error }}</div>
+{% endif %}
+
+<div class="panel-head">
+    <form method="get" class="filters">
+        <input type="hidden" name="scope" value="{{ 'vn' if s.filters.vn_only else 'all' }}">
+        {% if s.code %}<input type="hidden" name="code" value="{{ s.code }}">{% endif %}
+
+        <div class="field">
+            <label for="month">Tháng</label>
+            {# Sàn kỳ: dữ liệu trước mốc này không đủ tin để hiển thị — xem config app.period_min. #}
+            <input type="month" id="month" name="month" value="{{ s.month }}"
+                   {% if s.period_min %}min="{{ s.period_min }}"{% endif %}>
+        </div>
+
+        {% if not s.code %}
+            <div class="field">
+                <label for="q">Tìm kiếm</label>
+                <input type="text" id="q" name="q" value="{{ s.filters.q }}" placeholder="Mã NV hoặc họ tên...">
+            </div>
+
+            <div class="field">
+                <label for="dept">Phòng ban</label>
+                <select id="dept" name="dept">
+                    <option value="">— Tất cả —</option>
+                    {% for dp in s.depts %}
+                    <option value="{{ dp.dept_code }}"{% if s.filters.dept == dp.dept_code %} selected{% endif %}>
+                        {{ dp.dept_name or dp.dept_code }} ({{ dp.total | num }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="status">Trạng thái</label>
+                <select id="status" name="status">
+                    <option value="active"{% if s.filters.status == 'active' %} selected{% endif %}>Đang làm việc</option>
+                    <option value="inactive"{% if s.filters.status == 'inactive' %} selected{% endif %}>Đã nghỉ</option>
+                    <option value="all"{% if s.filters.status == 'all' %} selected{% endif %}>Tất cả</option>
+                </select>
+            </div>
+
+            {{ ui.perPageSelect(s.paging, [25, 50, 100, 500]) }}
+
+            <button class="btn" type="submit">Lọc</button>
+            <a class="btn btn-ghost" href="/attendance">Xoá lọc</a>
+        {% endif %}
+    </form>
+
+    <div>
+        {% if s.code %}
+            <a class="btn btn-ghost" href="{{ qs(args, {'code': '', 'page': 1}, page_path) }}">← Về bảng tổng hợp</a>
+        {% endif %}
+    </div>
+</div>
+
+{% if s.code %}
+    {# ---------- Chế độ chi tiết một nhân viên ---------- #}
+    {% if not s.emp %}
+        <div class="table-wrap"><table><tbody>
+            <tr><td class="empty">Không tìm thấy nhân viên có mã <strong>{{ s.code }}</strong>.</td></tr>
+        </tbody></table></div>
+    {% else %}
+        <div class="att-head">
+            <div>
+                <span class="code">{{ s.emp.employee_code }}</span>
+                <strong>{{ s.emp.full_name or '(chưa có tên)' }}</strong>
+                <span class="muted-inline">{{ s.emp.dept_name | dash }} · {{ s.emp.job_name | dash }}</span>
+            </div>
+            <div class="att-stats">
+                <span><strong>{{ s.summary.days_present }}</strong> ngày có chấm công</span>
+                <span><strong>{{ s.summary.total_minutes | hm }}</strong> tổng giờ</span>
+                {% if s.summary.days_partial > 0 %}
+                    <span class="warn"><strong>{{ s.summary.days_partial }}</strong> ngày thiếu lượt quẹt</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="table-wrap table-fixed">
+            <table>
+                <colgroup>
+                    <col style="width:16%"><col style="width:12%"><col style="width:16%">
+                    <col style="width:16%"><col style="width:14%"><col style="width:14%"><col style="width:12%">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th>Ngày</th><th>Thứ</th><th>Giờ vào</th><th>Giờ ra</th>
+                        <th>Thời lượng</th><th>Số lần quẹt</th><th>Ghi chú</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% if not s.daily.length %}
+                    <tr><td colspan="7" class="empty">Không có dữ liệu chấm công trong tháng {{ s.month }}.</td></tr>
+                {% else %}
+                    {% for r in s.daily %}
+                    <tr data-row{% if isWeekendDate(r.work_date) %} class="is-weekend"{% endif %}>
+                        <td>{{ r.work_date | dstr }}</td>
+                        <td>{{ r.work_date | dowOf }}</td>
+                        <td class="code">{{ r.first_in | clock }}</td>
+                        <td class="code">{% if r.punch_count == 1 %}—{% else %}{{ r.last_out | clock }}{% endif %}</td>
+                        <td>{{ r.work_minutes | hm }}</td>
+                        <td>{{ r.punch_count }}</td>
+                        <td>{% if r.punch_count == 1 %}<span class="badge badge-neutral">Thiếu lượt quẹt</span>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="pager">
+            <div class="pager-info">
+                Tháng <strong>{{ s.month }}</strong> · {{ s.daily.length }} ngày có dữ liệu
+            </div>
+        </div>
+    {% endif %}
+
+{% else %}
+    {# ---------- Chế độ tổng hợp toàn bộ nhân viên ---------- #}
+    <div class="table-wrap table-fixed">
+        <table>
+            <colgroup>
+                <col style="width:10%"><col style="width:22%"><col style="width:22%">
+                <col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:10%">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'employee_code', 'Mã NV') }}</th>
+                    <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'full_name', 'Họ và tên') }}</th>
+                    <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'dept_name', 'Phòng ban') }}</th>
+                    <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Số ngày') }}</th>
+                    <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'total_minutes', 'Tổng giờ') }}</th>
+                    <th>Thiếu lượt quẹt</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% if not s.rows.length %}
+                <tr><td colspan="7" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            {% else %}
+                {% for r in s.rows %}
+                <tr data-row>
+                    <td class="code">{{ r.employee_code }}</td>
+                    <td class="wrap" title="{{ r.full_name }}"><strong>{{ r.full_name or '(chưa có tên)' }}</strong></td>
+                    <td class="wrap" title="{{ r.dept_name }}">{{ r.dept_name | dash }}</td>
+                    <td>
+                        {% if r.days_present == 0 %}
+                            <span class="badge badge-off">0</span>
+                        {% else %}
+                            {{ r.days_present }}
+                        {% endif %}
+                    </td>
+                    <td>{{ r.total_minutes | hm }}</td>
+                    <td>{{ r.days_partial if r.days_partial else '—' }}</td>
+                    <td><a href="{{ qs(args, {'code': r.employee_code, 'page': ''}, page_path) }}">Xem công</a></td>
+                </tr>
+                {% endfor %}
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    {{ ui.pager(s.paging, args, page_path, 'nhân viên có đăng ký máy chấm công', 'Tháng ' + s.month) }}
+{% endif %}

@@ -1,0 +1,105 @@
+{# Fragment: nội dung bên trong #accesslogs-panel — form lọc + bảng + phân trang. #}
+{% import "layouts/macros.njk" as ui %}
+
+{% if s.error %}
+    <div class="alert alert-error">Không đọc được nhật ký: {{ s.error }}</div>
+{% endif %}
+
+<div class="panel-head">
+    <form method="get" class="filters">
+        <div class="field">
+            <label for="q">Tìm kiếm</label>
+            <input type="text" id="q" name="q" value="{{ s.filters.q }}" placeholder="Mã NV, trang, IP...">
+        </div>
+
+        <div class="field">
+            <label for="user">Tài khoản</label>
+            <select id="user" name="user">
+                <option value="">— Tất cả —</option>
+                {% for u in s.users %}
+                <option value="{{ u }}"{% if s.filters.user == u %} selected{% endif %}>{{ u }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="action">Hành động</label>
+            <select id="action" name="action">
+                <option value="">— Tất cả —</option>
+                {% for a in s.actions %}
+                <option value="{{ a.key }}"{% if s.filters.action == a.key %} selected{% endif %}>{{ a.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="from">Từ ngày</label>
+            <input type="date" id="from" name="from" value="{{ s.filters.from }}">
+        </div>
+
+        <div class="field">
+            <label for="to">Đến ngày</label>
+            <input type="date" id="to" name="to" value="{{ s.filters.to }}">
+        </div>
+
+        {{ ui.perPageSelect(s.paging, [25, 50, 100, 200], false) }}
+
+        <button class="btn" type="submit">Lọc</button>
+        <a class="btn btn-ghost" href="/access-logs">Xoá lọc</a>
+    </form>
+</div>
+
+<div class="table-wrap table-fixed">
+    <table id="accesslog-table">
+        <colgroup>
+            <col style="width:13%">
+            <col style="width:12%">
+            <col style="width:13%">
+            <col style="width:13%">
+            <col style="width:9%">
+            <col style="width:7%">
+            <col style="width:11%">
+            <col style="width:22%">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'occurred_at', 'Thời điểm') }}</th>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'username', 'Tài khoản') }}</th>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'action', 'Hành động') }}</th>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'page', 'Trang') }}</th>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'target_code', 'Hồ sơ xem') }}</th>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'row_count', 'Số dòng') }}</th>
+                <th>{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'ip', 'IP') }}</th>
+                <th>Bộ lọc đã dùng</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% if not s.rows.length %}
+            <tr><td colspan="8" class="empty">Chưa có lượt truy cập nào khớp bộ lọc.</td></tr>
+        {% else %}
+            {% for r in s.rows %}
+            <tr data-row>
+                <td class="code">{{ r.occurred_at | dts }}</td>
+                <td>{{ r.username | dash }}</td>
+                <td>
+                    <span class="badge {{ 'badge-off' if r.action == 'login_failed' else 'badge-on' }}">
+                        {{ r.action | logAction }}
+                    </span>
+                </td>
+                <td class="wrap" title="{{ r.page }}">{{ r.page | dash }}</td>
+                <td class="code">
+                    {% if r.target_code %}
+                        <a href="/employee?code={{ r.target_code | urlencode }}">{{ r.target_code }}</a>
+                    {% else %}—{% endif %}
+                </td>
+                <td>{{ r.row_count | num }}</td>
+                <td class="code">{{ r.ip | dash }}</td>
+                <td class="wrap" title="{{ r.query_string }}">{{ r.query_string | dash }}</td>
+            </tr>
+            {% endfor %}
+        {% endif %}
+        </tbody>
+    </table>
+</div>
+
+{{ ui.pager(s.paging, args, page_path, 'lượt truy cập') }}

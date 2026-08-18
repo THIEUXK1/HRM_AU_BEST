@@ -1,0 +1,42 @@
+{# Trang tài khoản cá nhân: xem thông tin và đổi mật khẩu của chính mình. #}
+{% extends "layouts/base.njk" %}
+{% import "layouts/macros.njk" as ui %}
+
+{% block content %}
+<div class="panel">
+    <div class="detail-grid">
+        {{ ui.detailRow('Tên đăng nhập', user.username) }}
+        {{ ui.detailRow('Họ và tên', user.full_name) }}
+        {{ ui.detailRow('Vai trò', 'Quản trị viên' if user.is_admin else 'Người xem') }}
+        {{ ui.detailRow('Đăng nhập lần trước', user.last_login_at | dt) }}
+    </div>
+</div>
+
+<div class="panel">
+    <h2 class="panel-title">Đổi mật khẩu</h2>
+
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    {% if notice %}<div class="alert alert-ok">{{ notice }}</div>{% endif %}
+
+    <form method="post" action="/account" class="auth-form auth-form-inline">
+        <div class="field">
+            <label for="current">Mật khẩu hiện tại</label>
+            <input type="password" id="current" name="current" autocomplete="current-password" required>
+        </div>
+
+        <div class="field">
+            <label for="new">Mật khẩu mới</label>
+            <input type="password" id="new" name="new" autocomplete="new-password" minlength="10" required>
+        </div>
+
+        <div class="field">
+            <label for="confirm">Nhập lại mật khẩu mới</label>
+            <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="10" required>
+        </div>
+
+        <button class="btn btn-primary" type="submit">Cập nhật</button>
+    </form>
+
+    <p class="muted-sm">Mật khẩu tối thiểu 10 ký tự.</p>
+</div>
+{% endblock %}

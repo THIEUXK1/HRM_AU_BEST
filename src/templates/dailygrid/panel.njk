@@ -1,0 +1,215 @@
+{#
+    Bảng công theo ngày — bố cục theo mẫu HRM (app/attendance):
+    header 2 tầng nền đậm, dải "LỊCH THÁNG" gộp các cột ngày, ô dùng ký hiệu, chú thích cuối bảng.
+
+    Kỳ có phân ca : ô hiện mã ca, màu theo kết quả đối chiếu giờ quẹt với ca.
+    Kỳ chưa có ca : quay về hiển thị thô — chỉ biết có/không có chấm công.
+#}
+{% import "layouts/macros.njk" as ui %}
+
+{% if s.error %}
+    <div class="alert alert-error">Không đọc được dữ liệu: {{ s.error }}</div>
+{% endif %}
+
+<div class="panel-head">
+    <form method="get" class="filters">
+        <input type="hidden" name="scope" value="{{ 'vn' if s.filters.vn_only else 'all' }}">
+
+        <div class="field">
+            <label for="month">Kỳ tính công</label>
+            {# Giới hạn theo khoảng CÓ QUẸT THẺ, không theo phân ca: kỳ chưa đồng bộ ca vẫn
+               xem được thời gian có mặt, chặn ở đây thì mất luôn cả dữ liệu đang có. #}
+            <input type="month" id="month" name="month" value="{{ s.month }}"
+                   {% if s.punch_range[0] %}min="{{ s.punch_range[0] }}"{% endif %}
+                   {% if s.punch_range[1] %}max="{{ s.punch_range[1] }}"{% endif %}>
+        </div>
+
+        <div class="field">
+            <label for="q">Tìm nhân viên</label>
+            <input type="text" id="q" name="q" value="{{ s.filters.q }}" placeholder="Tên hoặc mã NV...">
+        </div>
+
+        <div class="field">
+            <label for="dept">Phòng ban</label>
+            <select id="dept" name="dept">
+                <option value="">— Tất cả —</option>
+                {% for dp in s.depts %}
+                <option value="{{ dp.dept_code }}"{% if s.filters.dept == dp.dept_code %} selected{% endif %}>
+                    {{ dp.dept_name or dp.dept_code }} ({{ dp.total | num }})
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        {{ ui.perPageSelect(s.paging, [25, 50, 100]) }}
+
+        <button class="btn" type="submit">Lọc</button>
+        <a class="btn btn-ghost" href="/daily-grid">Xoá lọc</a>
+    </form>
+</div>
+
+<div class="dg-toolbar">
+    <div>
+        <div class="dg-title">BẢNG CÔNG THEO NGÀY — {{ s.month }}</div>
+        <div class="dg-subtitle">
+            {{ s.paging.total | num }} NV có đăng ký máy chấm công · {{ s.days.length }} ngày trong kỳ
+        </div>
+    </div>
+    <div class="dg-legend-top">
+        {% if s.has_shift %}
+            <span class="dg-badge dg-badge-work">TÍNH CÔNG THEO CA</span>
+        {% else %}
+            <span class="dg-badge dg-badge-none">CHƯA CÓ PHÂN CA</span>
+        {% endif %}
+        <span class="dg-badge dg-badge-calendar">Lịch tháng</span>
+
+        {# Nút nằm ngoài khối chú thích để bấm lại được sau khi đã ẩn. #}
+        <button type="button" class="btn btn-ghost dg-legend-toggle" data-legend-toggle>
+            <span class="dg-when-shown">Ẩn chú thích</span>
+            <span class="dg-when-hidden">Hiện chú thích</span>
+        </button>
+    </div>
+</div>
+
+{% if not s.has_shift and not s.error %}
+    <div class="alert alert-info dg-alert">
+        Kỳ <strong>{{ s.month }}</strong> chưa có phân ca trong HRMS nên không tính được công,
+        đi trễ hay vắng — bảng dưới chỉ cho biết ngày nào có quẹt thẻ.
+        {% if s.shift_range[1] %}
+            Kỳ mới nhất còn phân ca là <strong>{{ s.shift_range[1] }}</strong>.
+        {% endif %}
+        Khi HRMS đồng bộ phân ca cho kỳ này, bảng tự tính công trở lại — không cần sửa gì ở đây.
+    </div>
+{% endif %}
+
+<div class="table-wrap dg-scroll">
+    <table class="dg-table">
+        <thead>
+            <tr class="dg-head-group">
+                <th rowspan="2" class="dg-info dg-col-stt">STT</th>
+                <th rowspan="2" class="dg-info dg-col-code">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'employee_code', 'Mã NV') }}</th>
+                <th rowspan="2" class="dg-info dg-col-name">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'full_name', 'Họ và tên') }}</th>
+                <th rowspan="2" class="dg-info dg-col-dept">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'dept_name', 'Phòng ban') }}</th>
+                <th colspan="{{ s.days.length }}" class="dg-head-calendar">LỊCH THÁNG {{ s.month }}</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-1">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Công') }}</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-2" title="{{ 'Giờ công tính theo ca' if s.has_shift else 'Thời gian có mặt' }}">
+                    {% if s.has_shift %}Giờ công{% else %}{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'total_minutes', 'Giờ') }}{% endif %}
+                </th>
+                <th rowspan="2" class="dg-head-summary dg-sum-3" title="Số ngày đi trễ">Trễ</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-4" title="Ngày có ca nhưng không quẹt thẻ">Vắng</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-5" title="Ngày chỉ có 1 lượt quẹt">Thiếu</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-6"
+                    title="Số tuần có tổng giờ (công + tăng ca) vượt {{ s.week_limit_hours }} h">Tuần&nbsp;vượt</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-7"
+                    title="Tổng giờ ĐÃ cắt khỏi bảng này để mọi tuần về dưới {{ s.week_limit_hours }} h — cắt thứ bảy trước, rồi tới tăng ca">Đã&nbsp;cắt</th>
+            </tr>
+            <tr class="dg-head-sub">
+                {% for day in s.days %}
+                    <th class="dg-day{% if day.is_weekend %} is-weekend{% endif %}">
+                        <span class="dg-daynum">{{ day.day }}</span>
+                        <span class="dg-dow">{{ day.dow }}</span>
+                    </th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+        {% if not s.rows.length %}
+            <tr><td colspan="{{ s.days.length + 11 }}" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+        {% else %}
+            {% for r in s.rows %}
+                {% set sum = s.summary(r.employee_code) %}
+                {% set weeks = s.week_list(r.employee_code) %}
+                {% set over = overDates(weeks) %}
+                {% set note = weekNotes(weeks) %}
+                <tr data-row class="dg-row{% if loop.index0 % 2 %} dg-row-alt{% endif %}">
+                    <td class="dg-info dg-col-stt">{{ (s.paging.page - 1) * s.paging.per_page + loop.index }}</td>
+                    <td class="dg-info dg-col-code">{{ r.employee_code }}</td>
+                    <td class="dg-info dg-col-name" title="{{ r.full_name }}">{{ r.full_name or '(chưa có tên)' }}</td>
+                    <td class="dg-info dg-col-dept" title="{{ r.dept_name }}">{{ r.dept_name | dash }}</td>
+
+                    {% for day in s.days %}
+                        {% set c = dgCell(s, r.employee_code, r.zk_userid, day.date, day.is_weekend) %}
+                        {% set isOver = over.has(day.date) %}
+                        {% set isSat = isSaturday(day.date) %}
+                        {% set classes = 'dg-cell dg-' + c.css + (' dg-week-over' if isOver else '') + (' dg-sat-off' if isOver and isSat else '') %}
+                        {% set title = (day.date | dstr) + ' · ' + c.title %}
+                        {% if isOver %}{% set title = title + ' · TUẦN VƯỢT ' + s.week_limit_hours + 'H' %}{% endif %}
+                        {% if isOver and isSat %}{% set title = title + ' — ứng viên cho nghỉ bù' %}{% endif %}
+                        <td class="{{ classes }}" title="{{ title }}">{{ c.text }}</td>
+                    {% endfor %}
+
+                    <td class="dg-sum dg-sum-1">{{ r.days_present if r.days_present else '—' }}</td>
+                    <td class="dg-sum dg-sum-2">
+                        {%- if sum %}{{ (sum.minutes_work | hoursShort) or '—' }}
+                        {%- elif r.total_minutes %}{{ r.total_minutes | hoursShort }}
+                        {%- else %}—{% endif -%}
+                    </td>
+                    <td class="dg-sum dg-sum-3 dg-sum-warn">{{ sum.days_late if sum and sum.days_late else '—' }}</td>
+                    <td class="dg-sum dg-sum-4 dg-sum-bad">{{ sum.days_absent if sum and sum.days_absent else '—' }}</td>
+                    <td class="dg-sum dg-sum-5 dg-sum-warn">{{ r.days_partial if r.days_partial else '—' }}</td>
+                    <td class="dg-sum dg-sum-6 dg-sum-bad" title="{{ note }}">
+                        {{ sum.weeks_over if sum and sum.weeks_over else '—' }}
+                    </td>
+                    <td class="dg-sum dg-sum-7 dg-sum-bad" title="{{ note }}">
+                        {{ (sum.minutes_cut | hoursShort) if sum and sum.minutes_cut > 0 else '—' }}
+                    </td>
+                </tr>
+            {% endfor %}
+        {% endif %}
+        </tbody>
+    </table>
+</div>
+
+<div class="dg-footer">
+    {% if s.has_shift %}
+        <span class="dg-legend-title">Ca có trong bảng:</span>
+        {% for lg in s.shift_legend %}
+            <span>
+                <b class="dg-k dg-ok">{{ lg.short }}</b>
+                {{ lg.ban }}{% if lg.hours %} · {{ lg.hours }}{% endif %}{% if lg.night %} · ca đêm{% endif %}
+            </span>
+        {% endfor %}
+
+        <span class="dg-legend-break"></span>
+
+        <span class="dg-legend-title">Dấu sau mã ca:</span>
+        <span><b class="dg-k dg-late">*</b> đi trễ</span>
+        <span><b class="dg-k dg-early">'</b> về sớm</span>
+        <span><b class="dg-k dg-short">-</b> thiếu giờ</span>
+        <span><b class="dg-k dg-work-weekend">+</b> làm ngày nghỉ</span>
+        <span><b class="dg-k dg-unknown">?</b> ca không có trong danh mục</span>
+
+        <span class="dg-legend-break"></span>
+
+        <span class="dg-legend-title">Ô không phải mã ca:</span>
+        <span><b class="dg-k dg-absent">×</b> có ca nhưng không quẹt thẻ</span>
+        <span><b class="dg-k dg-weekend">CN</b> nghỉ theo lịch</span>
+        <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt</span>
+        <span><b class="dg-k dg-unknown">·</b> không dùng máy ZKTime</span>
+        <span><b class="dg-k dg-work">✓</b> có chấm công nhưng không có ca</span>
+        <span><b class="dg-k dg-off">—</b> không có ca, không chấm công</span>
+
+        <span class="dg-legend-break"></span>
+
+        <span class="dg-legend-title">Trần giờ tuần:</span>
+        <span><b class="dg-k dg-week-over">&nbsp;</b> tuần vượt {{ s.week_limit_hours }} h (công + tăng ca)</span>
+        <span><b class="dg-k dg-sat-off">T7</b> thứ bảy của tuần vượt — ứng viên cho nghỉ bù</span>
+        <span class="dg-note">
+            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Đã cắt</b> để xem từng tuần vượt bao nhiêu
+            và phương án cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp tăng ca T2–T6.
+        </span>
+
+        <span class="dg-note">
+            Giờ công là phần giao giữa thời gian có mặt và các chặng bắt buộc của ca (đã trừ nghỉ giữa ca).
+            Chưa đối chiếu nghỉ phép, ngày lễ và đơn tăng ca. Di chuột lên ô để xem chi tiết.
+        </span>
+    {% else %}
+        <span><b class="dg-k dg-work">✓</b> có chấm công (từ 2 lượt quẹt)</span>
+        <span><b class="dg-k dg-partial">!</b> chỉ 1 lượt quẹt — không đủ để tính giờ</span>
+        <span><b class="dg-k dg-weekend">CN</b> cuối tuần, không có dữ liệu</span>
+        <span><b class="dg-k dg-off">—</b> không có dữ liệu chấm công</span>
+        <span class="dg-note">Nguồn: máy chấm công ZKTime. Kỳ này chưa có phân ca nên không kết luận vắng hay đi trễ.</span>
+    {% endif %}
+</div>
+
+{{ ui.pager(s.paging, args, page_path, 'nhân viên', 'Kỳ ' + s.month) }}

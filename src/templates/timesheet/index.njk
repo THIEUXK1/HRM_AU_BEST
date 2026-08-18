@@ -1,0 +1,12 @@
+{# Khung trang bảng công dạng lịch. Nội dung do assets/list-view.js nạp lại qua AJAX. #}
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+<div class="panel" id="timesheet-panel" data-list-view
+     data-endpoint="/timesheet/data"
+     data-page="/timesheet"
+     data-is-manual="{{ '1' if s.paging.is_manual else '0' }}"
+     data-per-page="{{ s.paging.per_page }}">
+{% include "timesheet/panel.njk" %}
+</div>
+{% endblock %}

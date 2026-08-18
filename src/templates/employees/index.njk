@@ -1,0 +1,15 @@
+{#
+    Khung trang danh sách nhân viên. Chỉ dựng vỏ panel và in trạng thái ban đầu ra
+    data-attribute cho assets/list-view.js đọc — mọi lần nạp sau do AJAX thay nội dung panel.
+#}
+{% extends "layouts/base.njk" %}
+
+{% block content %}
+<div class="panel" id="employees-panel" data-list-view
+     data-endpoint="/employees/data"
+     data-page="/employees"
+     data-is-manual="{{ '1' if s.paging.is_manual else '0' }}"
+     data-per-page="{{ s.paging.per_page }}">
+{% include "employees/panel.njk" %}
+</div>
+{% endblock %}

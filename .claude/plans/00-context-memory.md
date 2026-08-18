@@ -16,6 +16,19 @@
 | **Việc tiếp theo đề xuất** | Chủ dự án dùng thử bản Go vài ngày; ổn thì gỡ toàn bộ PHP và chuyển `public/assets/` sang `web/static/` |
 | **Lưu ý khi port bảng công** | ✅ Đã mang đủ sang Go cả ba: `CalendarSource()` (đếm dòng, có nguồn dự phòng), `NormalizeDaytype()` (2025 ghi `V1`, 2026 ghi `1`), và mốc chặn `PunchDateRange()`. Đối chiếu 4 kỳ khác nhau đều khớp — nhưng đây vẫn là ba chỗ dễ hỏng nhất nếu sau này sửa |
 
+## 1b. Ba bản song song
+
+Cùng một ứng dụng hiện có **ba bản chạy được**, cùng đọc một CSDL và dùng chung `public/assets/`:
+
+| Bản | Chạy bằng | Kiến trúc | Trạng thái |
+|---|---|---|---|
+| PHP | Laragon | [`architecture-workflow.md`](../rules/architecture-workflow.md) | bản gốc, vẫn nguyên vẹn |
+| Go | `hrm_au.exe` cổng 8080 | [`go-architecture.md`](../rules/go-architecture.md) | đủ 10 trang, đối chiếu khớp PHP 100% |
+| Node.js | `npm start` cổng 8080 | [`js-architecture.md`](../rules/js-architecture.md) | đủ 10 trang, đối chiếu khớp Go 100% |
+
+**Go và Node cùng nghe cổng 8080 — không chạy đồng thời.** Chủ dự án cần chốt giữ bản nào;
+giữ cả ba lâu dài nghĩa là mỗi lần sửa nghiệp vụ phải sửa ba nơi.
+
 ## 2. Trạng thái repo
 
 - Nhánh: `feat/chuyen-sang-go` (tách từ `feat/dang-nhap-va-nhat-ky`)
@@ -42,6 +55,10 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-18 | **Port thêm bản Node.js** (Express + Nunjucks + mssql) song song bản Go | Chủ dự án yêu cầu đổi sang JS sau khi bản Go đã xong | Ba bản cùng tồn tại, Node và Go cùng cổng 8080. Phụ thuộc nhảy từ 2 gói (Go) lên **~128 gói** kể cả gián tiếp. Cần chốt giữ một bản, nếu không mỗi thay đổi nghiệp vụ phải làm ba lần |
+| 2026-08-18 | Bản Node **bắt buộc** đặt `options.useUTC = false` cho driver mssql | tedious mặc định coi cột `datetime` là UTC → giờ quẹt lệch 7 tiếng so với khung ca dựng theo giờ địa phương | Quên là gần như mọi ngày thành "đi trễ", giờ công tụt gần về 0 mà bảng vẫn trông hợp lý. Lỗi này đã thực sự xảy ra và chỉ lộ ra khi đối chiếu số với bản Go |
+| 2026-08-17 | **Bảng công CẮT THẬT giờ hiển thị để mỗi tuần ≤ `max_week_hours` (66h)**, không chỉ tô màu cảnh báo như trước. Thứ tự: thứ bảy trước (tăng ca rồi giờ công), sau đó tăng ca các ngày khác, cắt từ ngày muộn nhất ngược lên. **Không bao giờ cắt giờ công chuẩn T2–T6** | Yêu cầu vận hành: số hiện ra phải là số đã tuân trần | **Số trên bảng công không còn là giờ làm thực tế** — ai đối chiếu với lương phải biết điều này. Cột "Cần cắt" đổi tên thành "Đã cắt" và mang số THỰC SỰ cắt được; cột "Tuần vượt" đo TRƯỚC khi cắt nên vẫn lộ ra tuần nào bị can thiệp. Ô bị cắt sạch hiện `0` kèm chú thích, không để trống |
+| 2026-08-17 | **Chỉ hiển thị kỳ từ 2026-01 trở đi** — `config app.period_min` (PHP) / `App.PeriodMin` (Go). Chặn ở service, không chỉ đặt `min=` trên ô chọn | Dữ liệu trước 2026 không đủ tin: 2017–2023 có phân ca nhưng **không có lượt quẹt nào** (`zk_attendance_daily` bắt đầu 2024-01-01); 05–12/2025 phân ca bị fill mặc định; 2024 chỉ còn **17%** số người có ca là hiện được (danh sách lấy từ ảnh chụp nhân sự hôm nay) | Áp cho cả 3 trang có ô chọn kỳ: chấm công, bảng công tháng, bảng công theo ngày. `?month=2023-05` gõ tay bị kéo lên `2026-01`. Muốn mở lại quá khứ thì đặt rỗng/`null` — nhưng phải chấp nhận các vấn đề trên |
 | 2026-08-17 | **Phân ca 2026 đã có.** Nguồn: `KQ_CALENDAR_2026` (678k dòng, 2026-01-01 → 08-31, có cột loại ngày, khớp 100% danh sách app); `KQ_CALENDAR_Backup` là **nguồn dự phòng** khi bảng theo năm rỗng — chủ dự án xác nhận bảng `_Backup` là chính thức dù tên gọi vậy | Bảng theo năm hơn hẳn: có ngày lễ, đủ 23 ngày đầu tháng 1, tháng 6 không bị suy biến (`_Backup` tháng 6 chỉ còn 2 loại ca) | `shiftCalendarTable()` bị thay bằng `shiftCalendarSource()` — **phải đếm dòng, không được chỉ kiểm tên bảng** (`KQ_CALENDAR_2026`/`_2027` từng tồn tại mà rỗng). Bảng dự phòng thiếu `DEF_WORK_DAYTYPE` → suy theo thứ, mất dấu ngày lễ |
 | 2026-08-17 | Chuẩn hoá `DEF_WORK_DAYTYPE` qua `shiftNormalizeDaytype()` trước khi so với `SHIFT_WORKDAY` | Hai bảng ghi khác định dạng cùng một thứ: 2025 ghi `V1`/`V4`, 2026 ghi `1`/`4`. So thẳng chuỗi thì **mọi ngày 2026 thành ngày nghỉ** — giờ chuẩn về 0, toàn bộ giờ làm dồn sang tăng ca, sai mà nhìn vẫn hợp lý | Thêm bảng nguồn mới → kiểm định dạng cột này trước. Đừng so trực tiếp `daytype === 'V1'` ở bất cứ đâu khác |
 | 2026-08-17 | Không dựng ô công cho ngày **sau `punchDateRange()[1]`** (ngày cuối có quẹt thẻ) | Lịch phân ca xếp trọn tháng, máy chấm công chỉ có tới hôm nay → 14 ngày cuối 08/2026 bị đếm là vắng. Ô vắng giảm 4.153 → 1.303 sau khi chặn | Tháng đang chạy chỉ hiện tới ngày có dữ liệu. `days_scheduled` của tháng dở dang vì vậy chỉ tính phần đã trôi qua — đúng ý, nhưng đừng so thẳng với tháng trọn |
