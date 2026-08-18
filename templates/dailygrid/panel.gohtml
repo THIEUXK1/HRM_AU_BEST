@@ -113,7 +113,7 @@
                 <th rowspan="2" class="dg-head-summary dg-sum-6"
                     title="Số tuần có tổng giờ (công + tăng ca) vượt {{$s.WeekLimitHours}} h">Tuần&nbsp;vượt</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-7"
-                    title="Tổng giờ tăng ca cần cắt trong kỳ để mọi tuần về dưới {{$s.WeekLimitHours}} h">Cần&nbsp;cắt</th>
+                    title="Tổng giờ ĐÃ cắt khỏi bảng này để mọi tuần về dưới {{$s.WeekLimitHours}} h — cắt thứ bảy trước, rồi tới tăng ca">Đã&nbsp;cắt</th>
             </tr>
             <tr class="dg-head-sub">
                 {{range $s.Days}}
@@ -210,7 +210,7 @@
         <span><b class="dg-k dg-week-over">&nbsp;</b> tuần vượt {{$s.WeekLimitHours}} h (công + tăng ca)</span>
         <span><b class="dg-k dg-sat-off">T7</b> thứ bảy của tuần vượt — ứng viên cho nghỉ bù</span>
         <span class="dg-note">
-            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Cần cắt</b> để xem từng tuần vượt bao nhiêu
+            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Đã cắt</b> để xem từng tuần vượt bao nhiêu
             và phương án cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp tăng ca T2–T6.
         </span>
 

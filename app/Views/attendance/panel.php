@@ -19,7 +19,10 @@ declare(strict_types=1);
 
         <div class="field">
             <label for="month">Tháng</label>
-            <input type="month" id="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>">
+            <?php /* Sàn kỳ: dữ liệu trước mốc này không đủ tin để hiển thị — xem config app.period_min. */ ?>
+            <input type="month" id="month" name="month" value="<?= e($month) ?>"
+                   <?= $periodMin !== null ? 'min="' . e($periodMin) . '"' : '' ?>
+                   max="<?= date('Y-m') ?>">
         </div>
 
         <?php if ($code === ''): ?>

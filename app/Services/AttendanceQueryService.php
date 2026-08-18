@@ -13,6 +13,14 @@ declare(strict_types=1);
 function resolveAttendanceListing(array $get): array
 {
     $month = (string) ($get['month'] ?? date('Y-m'));
+
+    // Chặn ở đây chứ không chỉ đặt min= trên ô chọn: thuộc tính min chỉ là gợi ý của trình
+    // duyệt, gõ thẳng ?month=2023-05 vào URL vẫn lọt. Xem lý do chọn mốc ở config.
+    $periodMin = $GLOBALS['config']['app']['period_min'] ?? null;
+    if ($periodMin !== null && $month < $periodMin) {
+        $month = $periodMin;
+    }
+
     [$from, $to] = monthRange($month);
     $month = substr($from, 0, 7);   // chuẩn hoá lại nếu tham số không hợp lệ
 
@@ -95,7 +103,7 @@ function resolveAttendanceListing(array $get): array
     return compact(
         'filters', 'month', 'from', 'to', 'code', 'emp', 'daily', 'summary',
         'rows', 'depts', 'page', 'pages', 'total', 'perPage',
-        'ppEffective', 'showAll', 'isManual', 'error'
+        'ppEffective', 'showAll', 'isManual', 'error', 'periodMin'
     );
 }
 
@@ -126,6 +134,19 @@ function resolveTimesheetListing(array $get): array
 
     $state['days'] = $days;
     $state['grid'] = [];
+
+    // Khoảng tháng ô chọn kỳ cho phép — theo dữ liệu quẹt thẻ, không theo phân ca.
+    try {
+        $state['punchRange'] = punchMonthRange();
+    } catch (Throwable $ex) {
+        $state['punchRange'] = [null, null];
+    }
+
+    // Không cho lùi trước sàn kỳ, kể cả khi máy chấm công có dữ liệu cũ hơn.
+    $min = $state['periodMin'] ?? null;
+    if ($min !== null && ($state['punchRange'][0] === null || $state['punchRange'][0] < $min)) {
+        $state['punchRange'][0] = $min;
+    }
 
     if (!$state['error'] && $state['rows']) {
         try {

@@ -142,6 +142,46 @@ function hoursShort(?int $minutes): string
 }
 
 /**
+ * Khoảng kỳ CÓ DỮ LIỆU QUẸT THẺ, dạng ['2024-01', '2026-08'].
+ * Trả [null, null] nếu bảng rỗng — tầng trên phải chịu được.
+ *
+ * Khác với shiftMonthRange(): phân ca của HRMS có thể dừng sớm hơn máy chấm công rất nhiều
+ * (hiện phân ca hết 12/2025 trong khi thẻ vẫn quẹt tới hôm nay). Ô chọn tháng phải giới hạn
+ * theo khoảng NÀY, nếu lấy theo phân ca thì mọi kỳ đã quẹt thẻ nhưng chưa đồng bộ ca sẽ
+ * không mở được, dù bảng vẫn hiện được thời gian có mặt.
+ */
+function punchMonthRange(): array
+{
+    [$a, $b] = punchDateRange();
+
+    return [
+        $a !== null ? substr($a, 0, 7) : null,
+        $b !== null ? substr($b, 0, 7) : null,
+    ];
+}
+
+/**
+ * Ngày đầu và ngày cuối CÓ dữ liệu quẹt thẻ, dạng ['2024-01-01', '2026-08-17'].
+ *
+ * Ngày cuối là mốc "dữ liệu tới đây": lịch phân ca thường trải hết tháng, còn máy chấm công
+ * chỉ có tới hôm nay. Không chặn ở mốc này thì những ngày chưa tới bị kết luận là vắng.
+ */
+function punchDateRange(): array
+{
+    static $range = null;
+    if ($range !== null) {
+        return $range;
+    }
+
+    $r = db()->query('SELECT MIN(work_date) a, MAX(work_date) b FROM dbo.zk_attendance_daily')->fetch();
+
+    return $range = [
+        $r && $r['a'] ? substr((string) $r['a'], 0, 10) : null,
+        $r && $r['b'] ? substr((string) $r['b'], 0, 10) : null,
+    ];
+}
+
+/**
  * Dữ liệu công theo ngày của một nhóm nhân viên (dùng cho bảng lịch).
  * Trả mảng lồng: [zk_userid][work_date] => dòng dữ liệu.
  */

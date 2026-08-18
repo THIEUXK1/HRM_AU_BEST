@@ -24,6 +24,8 @@ type ShiftCell struct {
 	OT         int
 	Night      bool
 	CrossNight bool
+	// Capped là số phút đã bị cắt bớt để tuần không vượt trần (xem CapWeeklyHours).
+	Capped int
 
 	// In/Out là giờ vào/ra của ĐÚNG ngày công này — với ca đêm, giờ ra thuộc ngày dương lịch hôm sau.
 	In  *time.Time
@@ -425,6 +427,98 @@ func SummarizeWeeks(cells map[string]ShiftCell, limitMinutes int) (int, int, []W
 	}
 
 	return over, cut, weeks
+}
+
+// CapWeeklyHours cắt bớt giờ HIỂN THỊ để mỗi tuần của một người không vượt trần.
+//
+// Thứ tự cắt theo cách bố trí thực tế: bỏ giờ THỨ BẢY trước (cho nghỉ bù thứ bảy là cách
+// thường dùng nhất), còn thiếu thì cắt tiếp GIỜ TĂNG CA của các ngày khác. Trong mỗi ngày,
+// cắt tăng ca trước rồi mới tới giờ công.
+//
+// Cắt từ ngày muộn nhất ngược lên: phần vượt trần là phần làm thêm ở cuối tuần, không phải
+// giờ của thứ hai.
+//
+// KHÔNG cắt giờ công chuẩn của T2–T6. Cắt vào đó là sửa lại chuyện người ta có mặt hay không,
+// khác hẳn với việc không tính công cho phần vượt trần.
+//
+// Tuần nào cắt hết thứ bảy và tăng ca mà vẫn vượt thì để nguyên phần còn lại — cột "tuần vượt"
+// vẫn đánh dấu, để trường hợp cần người xử lý tay không bị giấu đi.
+func CapWeeklyHours(cells map[string]ShiftCell, limitMinutes int) {
+	if limitMinutes <= 0 {
+		return
+	}
+
+	weeks := map[string][]string{}
+	for date := range cells {
+		t, err := time.Parse(repository.DateLayout, date)
+		if err != nil {
+			continue
+		}
+		year, week := t.ISOWeek()
+		key := isoKey(year, week)
+		weeks[key] = append(weeks[key], date)
+	}
+
+	for _, dates := range weeks {
+		total := 0
+		for _, d := range dates {
+			total += cells[d].Work + cells[d].OT
+		}
+
+		excess := total - limitMinutes
+		if excess <= 0 {
+			continue
+		}
+
+		// Muộn nhất trước.
+		sort.Sort(sort.Reverse(sort.StringSlice(dates)))
+
+		// Lượt 1: thứ bảy — cắt được cả tăng ca lẫn giờ công.
+		for _, d := range dates {
+			if excess <= 0 {
+				break
+			}
+			if t, err := time.Parse(repository.DateLayout, d); err == nil && t.Weekday() == time.Saturday {
+				excess -= capCellMinutes(cells, d, excess, true)
+			}
+		}
+
+		// Lượt 2: các ngày còn lại — chỉ cắt tăng ca.
+		for _, d := range dates {
+			if excess <= 0 {
+				break
+			}
+			if t, err := time.Parse(repository.DateLayout, d); err == nil && t.Weekday() != time.Saturday {
+				excess -= capCellMinutes(cells, d, excess, false)
+			}
+		}
+	}
+}
+
+// capCellMinutes cắt tối đa want phút khỏi một ô, tăng ca trước. Trả số phút thực sự cắt được.
+func capCellMinutes(cells map[string]ShiftCell, date string, want int, includeWork bool) int {
+	cell := cells[date]
+	cut := 0
+
+	if fromOT := min(want, cell.OT); fromOT > 0 {
+		cell.OT -= fromOT
+		cut += fromOT
+		want -= fromOT
+	}
+
+	if includeWork && want > 0 {
+		if fromWork := min(want, cell.Work); fromWork > 0 {
+			cell.Work -= fromWork
+			cut += fromWork
+		}
+	}
+
+	if cut > 0 {
+		cell.Capped += cut
+		cells[date] = cell
+	}
+
+	return cut
 }
 
 // SummarizeCells cộng dồn các ô trong tháng của một người thành số liệu cuối dòng.

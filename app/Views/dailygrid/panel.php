@@ -4,8 +4,8 @@ declare(strict_types=1);
  * Bảng công theo ngày — bố cục theo mẫu HRM (app/attendance):
  * header 2 tầng nền đậm, dải "LỊCH THÁNG" gộp các cột ngày, ô dùng ký hiệu, chú thích cuối bảng.
  *
- * Có phân ca (kỳ ≤ 2025-12): ô hiện mã ca, màu theo kết quả đối chiếu giờ quẹt với ca.
- * Không có ca (kỳ từ 2026): quay về hiển thị thô — chỉ biết có/không có chấm công.
+ * Kỳ có phân ca : ô hiện mã ca, màu theo kết quả đối chiếu giờ quẹt với ca.
+ * Kỳ chưa có ca : quay về hiển thị thô — chỉ biết có/không có chấm công.
  *
  * Biến cần có: state của resolveDailyGridListing().
  */
@@ -125,10 +125,11 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
 
         <div class="field">
             <label for="month">Kỳ tính công</label>
-            <?php /* Giới hạn theo khoảng HRMS còn phân ca — ngoài khoảng đó không tính được công. */ ?>
+            <?php /* Giới hạn theo khoảng CÓ QUẸT THẺ, không theo phân ca: kỳ chưa đồng bộ ca vẫn
+                      xem được thời gian có mặt, chặn ở đây thì mất luôn cả dữ liệu đang có. */ ?>
             <input type="month" id="month" name="month" value="<?= e($month) ?>"
-                   <?= $shiftRange[0] !== null ? 'min="' . e($shiftRange[0]) . '"' : '' ?>
-                   max="<?= e($shiftRange[1] ?? date('Y-m')) ?>">
+                   <?= $punchRange[0] !== null ? 'min="' . e($punchRange[0]) . '"' : '' ?>
+                   max="<?= e($punchRange[1] ?? date('Y-m')) ?>">
         </div>
 
         <div class="field">
@@ -192,7 +193,10 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
     <div class="alert alert-info dg-alert">
         Kỳ <strong><?= e($month) ?></strong> chưa có phân ca trong HRMS nên không tính được công,
         đi trễ hay vắng — bảng dưới chỉ cho biết ngày nào có quẹt thẻ.
-        HRMS ngừng ghi phân ca từ <strong>01/2026</strong>; các kỳ tới hết <strong>12/2025</strong> vẫn tính công đầy đủ.
+        <?php if ($shiftRange[1] !== null): ?>
+            Kỳ mới nhất còn phân ca là <strong><?= e($shiftRange[1]) ?></strong>.
+        <?php endif; ?>
+        Khi HRMS đồng bộ phân ca cho kỳ này, bảng tự tính công trở lại — không cần sửa gì ở đây.
     </div>
 <?php endif; ?>
 
@@ -217,7 +221,7 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
                 <th rowspan="2" class="dg-head-summary dg-sum-6"
                     title="Số tuần có tổng giờ (công + tăng ca) vượt <?= (int) $weekLimitHours ?> h">Tuần&nbsp;vượt</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-7"
-                    title="Tổng giờ tăng ca cần cắt trong kỳ để mọi tuần về dưới <?= (int) $weekLimitHours ?> h">Cần&nbsp;cắt</th>
+                    title="Tổng giờ ĐÃ cắt khỏi bảng này để mọi tuần về dưới <?= (int) $weekLimitHours ?> h — cắt thứ bảy trước, rồi tới tăng ca">Đã&nbsp;cắt</th>
             </tr>
             <tr class="dg-head-sub">
                 <?php foreach ($days as $dy): ?>
@@ -349,7 +353,7 @@ $cellShift = static function (array $s) use ($shiftLegend): array {
         <span><b class="dg-k dg-week-over">&nbsp;</b> tuần vượt <?= (int) $weekLimitHours ?> h (công + tăng ca)</span>
         <span><b class="dg-k dg-sat-off">T7</b> thứ bảy của tuần vượt — ứng viên cho nghỉ bù</span>
         <span class="dg-note">
-            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Cần cắt</b> để xem từng tuần vượt bao nhiêu
+            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Đã cắt</b> để xem từng tuần vượt bao nhiêu
             và phương án cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp tăng ca T2–T6.
         </span>
 

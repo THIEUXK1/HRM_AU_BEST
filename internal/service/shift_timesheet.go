@@ -220,7 +220,10 @@ func (s *ShiftTimesheet) fill(state *ShiftTimesheetState) error {
 				punchOrNil(daily, date), date, tracked, punchOrNil(daily, next))
 		}
 
-		over, cut, weeks := SummarizeWeeks(cells, limitMinutes)
+		// Đo tuần vượt trần TRƯỚC khi cắt: đo sau thì tuần nào cũng vừa đúng trần, cột
+		// "tuần vượt" và "giờ cắt" sẽ luôn bằng 0 và giấu mất chuyện đã can thiệp.
+		over, _, weeks := SummarizeWeeks(cells, limitMinutes)
+		CapWeeklyHours(cells, limitMinutes)
 
 		state.Shifts[code] = cells
 		state.Weeks[code] = weeks
@@ -234,9 +237,16 @@ func (s *ShiftTimesheet) fill(state *ShiftTimesheetState) error {
 			}
 		}
 
+		// Giờ đã cắt là số THỰC SỰ cắt được, không phải số cần cắt: tuần nào thứ bảy và
+		// tăng ca cộng lại vẫn không đủ bù phần vượt thì cắt được ít hơn.
+		actualCut := 0
+		for _, c := range cells {
+			actualCut += c.Capped
+		}
+
 		summary := SummarizeCells(monthCells)
 		summary.WeeksOver = over
-		summary.MinutesCut = cut
+		summary.MinutesCut = actualCut
 
 		state.Summaries[code] = summary
 		state.Rows[i].ShiftSummary = summary

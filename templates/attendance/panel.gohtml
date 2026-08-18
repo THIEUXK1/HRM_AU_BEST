@@ -17,7 +17,9 @@
 
         <div class="field">
             <label for="month">Tháng</label>
-            <input type="month" id="month" name="month" value="{{$s.Month}}">
+            {{/* Sàn kỳ: dữ liệu trước mốc này không đủ tin để hiển thị — xem config app.period_min. */}}
+            <input type="month" id="month" name="month" value="{{$s.Month}}"
+                   {{with $s.PeriodMin}}min="{{.}}"{{end}}>
         </div>
 
         {{if not $s.Code}}

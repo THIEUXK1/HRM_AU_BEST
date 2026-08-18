@@ -20,6 +20,22 @@ $config = [
         // Trần giờ làm mỗi tuần, tính cả giờ công lẫn tăng ca. Vượt mức này thì bảng công
         // đánh dấu để bố trí nghỉ bù (thường là cho nghỉ thứ bảy).
         'max_week_hours' => 66,
+        // Kỳ sớm nhất người dùng được xem. Đặt null = không chặn.
+        //
+        // Chốt 2026-01 vì dữ liệu trước đó không đủ tin để hiển thị: 2017–2023 có phân ca nhưng
+        // không có lượt quẹt nào để đối chiếu (zk_attendance_daily bắt đầu 2024-01-01);
+        // 05–12/2025 phân ca bị fill mặc định; và càng lùi càng khuyết người (2024 chỉ còn 17%
+        // số người có ca là hiện được, vì danh sách lấy từ ảnh chụp nhân sự hôm nay).
+        'period_min' => '2026-01',
+
+        // Chặn trên cho kỳ mặc định của bảng công. Đặt null = lấy kỳ mới nhất có phân ca.
+        //
+        // Từng đặt '2025-04' vì HRMS ngừng phân ca thật từ 05/2025 (cả công ty bị đổ về ca 'H',
+        // ca đêm về 0 từ 07/2025) nên kỳ mới nhất khi đó là số liệu rỗng ruột. Nay 2026 đã có
+        // phân ca thật ở KQ_CALENDAR_Backup nên bỏ chặn, mặc định về lại kỳ mới nhất.
+        // Lưu ý 06/2026 cũng bị suy biến (chỉ còn 2 loại ca) — nếu kỳ mới nhất rơi vào một
+        // tháng hỏng như vậy thì đặt lại mốc ở đây.
+        'shift_trusted_through' => null,
     ],
     'auth' => [
         // Tên cookie riêng để không đụng session của ứng dụng khác chạy chung Laragon.

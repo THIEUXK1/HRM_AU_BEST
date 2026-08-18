@@ -51,6 +51,9 @@ type AttendanceState struct {
 	Rows  []repository.AttendanceRow
 	Depts []repository.Department
 	Error string
+
+	// PeriodMin là kỳ sớm nhất được xem; rỗng nghĩa là không chặn.
+	PeriodMin string
 }
 
 // TimesheetState bổ sung phần lịch (cột ngày + ô quẹt thẻ) cho các bảng công dạng lịch.
@@ -86,14 +89,21 @@ func (a *Attendance) Resolve(w http.ResponseWriter, r *http.Request, monthOverri
 		month = time.Now().Format("2006-01")
 	}
 
+	// Chặn ở đây chứ không chỉ đặt min= trên ô chọn: thuộc tính min chỉ là gợi ý của trình
+	// duyệt, gõ thẳng ?month=2023-05 vào URL vẫn lọt. Xem lý do chọn mốc ở config.
+	if a.cfg.App.PeriodMin != "" && month < a.cfg.App.PeriodMin {
+		month = a.cfg.App.PeriodMin
+	}
+
 	from, to, normalized := repository.MonthRange(month)
 
 	state := AttendanceState{
-		Paging: resolvePaging(w, r, a.cfg.App.PerPage, true),
-		Month:  normalized,
-		From:   from,
-		To:     to,
-		Code:   strings.TrimSpace(q.Get("code")),
+		PeriodMin: a.cfg.App.PeriodMin,
+		Paging:    resolvePaging(w, r, a.cfg.App.PerPage, true),
+		Month:     normalized,
+		From:      from,
+		To:        to,
+		Code:      strings.TrimSpace(q.Get("code")),
 		Filters: repository.AttendanceFilter{
 			Q:        strings.TrimSpace(q.Get("q")),
 			Ltd:      q.Get("ltd"),
@@ -186,6 +196,10 @@ func (a *Attendance) ResolveTimesheet(w http.ResponseWriter, r *http.Request, mo
 
 	// Khoảng tháng ô chọn kỳ cho phép — theo dữ liệu quẹt thẻ, không theo phân ca.
 	if from, to, err := a.repo.PunchMonthRange(); err == nil {
+		// Không cho lùi trước sàn kỳ, kể cả khi máy chấm công có dữ liệu cũ hơn.
+		if state.PeriodMin != "" && (from == "" || from < state.PeriodMin) {
+			from = state.PeriodMin
+		}
 		state.PunchRange = [2]string{from, to}
 	}
 

@@ -27,6 +27,14 @@ type App struct {
 	// đánh dấu để bố trí nghỉ bù (thường là cho nghỉ thứ bảy).
 	MaxWeekHours int `json:"max_week_hours"`
 
+	// Kỳ sớm nhất người dùng được xem. Để rỗng = không chặn.
+	//
+	// Chốt 2026-01 vì dữ liệu trước đó không đủ tin để hiển thị: 2017–2023 có phân ca nhưng
+	// không có lượt quẹt nào để đối chiếu (zk_attendance_daily bắt đầu 2024-01-01);
+	// 05–12/2025 phân ca bị fill mặc định; và càng lùi càng khuyết người (2024 chỉ còn 17%
+	// số người có ca là hiện được, vì danh sách lấy từ ảnh chụp nhân sự hôm nay).
+	PeriodMin string `json:"period_min"`
+
 	// Chặn trên cho kỳ mặc định của bảng công. Để rỗng = lấy kỳ mới nhất có phân ca.
 	//
 	// Từng đặt '2025-04' vì HRMS ngừng phân ca thật từ 05/2025 (cả công ty bị đổ về ca 'H',
@@ -67,6 +75,7 @@ func defaults() Config {
 			Port:         8080,
 			PerPage:      25,
 			MaxWeekHours: 66,
+			PeriodMin:    "2026-01",
 		},
 		Auth: Auth{
 			SessionName: "HRMAUSESS",

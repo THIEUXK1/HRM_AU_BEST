@@ -29,6 +29,15 @@ $tsShift = static function (array $s) use ($shiftLegend): array {
     if ($s['ot'] > 0) {
         $note .= ' · tăng ca ' . hm($s['ot']);
     }
+    if (($s['capped'] ?? 0) > 0) {
+        $note .= ' · ĐÃ CẮT ' . hm($s['capped']) . ' cho khỏi vượt trần tuần';
+    }
+
+    // Cắt hết sạch giờ thì ô sẽ trống trơn, nhìn không khác gì ngày không đi làm -> hiện '0'
+    // để thấy rõ là ngày có đi làm nhưng phần giờ đó đã bị cắt.
+    if (($s['capped'] ?? 0) > 0 && $s['work'] <= 0 && $s['ot'] <= 0) {
+        return ['txt' => '0', 'st' => 'ts-satoff', 'title' => $note];
+    }
 
     switch ($s['status']) {
         case 'late':
@@ -80,10 +89,11 @@ $tsShift = static function (array $s) use ($shiftLegend): array {
 
         <div class="field">
             <label for="month">Tháng</label>
-            <?php /* Giới hạn theo khoảng HRMS còn phân ca — ngoài khoảng đó không tính được công. */ ?>
+            <?php /* Giới hạn theo khoảng CÓ QUẸT THẺ, không theo phân ca: kỳ chưa đồng bộ ca vẫn
+                      xem được thời gian có mặt, chặn ở đây thì mất luôn cả dữ liệu đang có. */ ?>
             <input type="month" id="month" name="month" value="<?= e($month) ?>"
-                   <?= $shiftRange[0] !== null ? 'min="' . e($shiftRange[0]) . '"' : '' ?>
-                   max="<?= e($shiftRange[1] ?? date('Y-m')) ?>">
+                   <?= $punchRange[0] !== null ? 'min="' . e($punchRange[0]) . '"' : '' ?>
+                   max="<?= e($punchRange[1] ?? date('Y-m')) ?>">
         </div>
 
         <div class="field">
@@ -147,6 +157,10 @@ $tsShift = static function (array $s) use ($shiftLegend): array {
     <div class="alert alert-info dg-alert">
         Kỳ <strong><?= e($month) ?></strong> chưa có phân ca trong HRMS nên ô hiển thị
         <strong>thời gian có mặt</strong> (quẹt đầu → quẹt cuối), đã gồm cả nghỉ giữa ca — không phải giờ công.
+        <?php if ($shiftRange[1] !== null): ?>
+            Kỳ mới nhất còn phân ca là <strong><?= e($shiftRange[1]) ?></strong>.
+        <?php endif; ?>
+        Khi HRMS đồng bộ phân ca cho kỳ này, bảng tự tính công trở lại — không cần sửa gì ở đây.
     </div>
 <?php endif; ?>
 
@@ -168,7 +182,7 @@ $tsShift = static function (array $s) use ($shiftLegend): array {
                 <th class="ts-total ts-total-weeks"
                     title="Số tuần có tổng giờ (công + tăng ca) vượt <?= (int) $weekLimitHours ?> h">Tuần vượt</th>
                 <th class="ts-total ts-total-cut"
-                    title="Tổng giờ tăng ca cần cắt để mọi tuần về dưới <?= (int) $weekLimitHours ?> h">Cần cắt</th>
+                    title="Tổng giờ ĐÃ cắt khỏi bảng này để mọi tuần về dưới <?= (int) $weekLimitHours ?> h — cắt thứ bảy trước, rồi tới tăng ca">Đã cắt</th>
             </tr>
         </thead>
         <tbody>

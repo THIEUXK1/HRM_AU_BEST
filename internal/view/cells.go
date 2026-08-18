@@ -88,6 +88,16 @@ func shiftNote(c service.ShiftCell, short string, withWork bool) string {
 func TsCell(c service.ShiftCell, short string) Cell {
 	note := shiftNote(c, short, false)
 
+	if c.Capped > 0 {
+		note += " · ĐÃ CẮT " + HM(c.Capped) + " cho khỏi vượt trần tuần"
+
+		// Cắt hết sạch giờ thì ô sẽ trống trơn, nhìn không khác gì ngày không đi làm -> hiện '0'
+		// để thấy rõ là ngày có đi làm nhưng phần giờ đó đã bị cắt.
+		if c.Work <= 0 && c.OT <= 0 {
+			return Cell{"0", "ts-satoff", note}
+		}
+	}
+
 	switch c.Status {
 	case "late":
 		return Cell{HoursShort(c.Work), "ts-late", note + " · ĐI TRỄ " + HM(c.Late)}
