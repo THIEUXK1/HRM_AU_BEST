@@ -75,3 +75,37 @@
     </select>
 </div>
 {% endmacro %}
+
+{#
+    Ô chọn kỳ kèm hai nút lùi/tiến một tháng.
+      s        — state của trang bảng công (cần month, punch_range, month_prev, month_next)
+      args     — query string hiện tại
+      pagePath — đường dẫn trang, để dựng link
+
+    Hai nút là link thường: list-view.js đã chặn mọi link nội bộ dạng "?..." và nạp qua AJAX,
+    nên không cần thêm JS riêng. Chạm mép khoảng cho phép thì service trả month_prev/month_next
+    rỗng, ở đây hiện <span> mờ thay cho link chết — cùng cách pager xử lý trang đầu/cuối.
+
+    Đổi kỳ luôn kèm page=1: giữ nguyên trang cũ sẽ rơi vào trang trống khi kỳ mới ít người hơn.
+#}
+{% macro monthStepper(s, args, pagePath) %}
+<div class="month-step">
+    {% if s.month_prev %}
+        <a class="month-step-btn" href="{{ qs(args, {'month': s.month_prev, 'page': 1}, pagePath) }}"
+           title="Kỳ trước ({{ s.month_prev }})" aria-label="Kỳ trước">‹</a>
+    {% else %}
+        <span class="month-step-btn is-disabled" title="Đã là kỳ sớm nhất có dữ liệu">‹</span>
+    {% endif %}
+
+    <input type="month" id="month" name="month" value="{{ s.month }}"
+           {% if s.punch_range[0] %}min="{{ s.punch_range[0] }}"{% endif %}
+           {% if s.punch_range[1] %}max="{{ s.punch_range[1] }}"{% endif %}>
+
+    {% if s.month_next %}
+        <a class="month-step-btn" href="{{ qs(args, {'month': s.month_next, 'page': 1}, pagePath) }}"
+           title="Kỳ sau ({{ s.month_next }})" aria-label="Kỳ sau">›</a>
+    {% else %}
+        <span class="month-step-btn is-disabled" title="Đã là kỳ mới nhất có dữ liệu">›</span>
+    {% endif %}
+</div>
+{% endmacro %}

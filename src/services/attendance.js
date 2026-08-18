@@ -120,6 +120,14 @@ async function resolveTimesheet(req, res, cfg, monthOverride = '') {
         state.punch_range = ['', ''];
     }
 
+    // Kỳ liền trước / liền sau cho hai nút chuyển nhanh. Để rỗng khi đã chạm mép khoảng cho
+    // phép — template dựa vào đó để hiện nút mờ thay vì link chết.
+    const [lo, hi] = state.punch_range;
+    const prev = addMonths(state.month, -1);
+    const next = addMonths(state.month, 1);
+    state.month_prev = !lo || prev >= lo ? prev : '';
+    state.month_next = !hi || next <= hi ? next : '';
+
     if (state.error || state.rows.length === 0) {
         return state;
     }
@@ -135,6 +143,20 @@ async function resolveTimesheet(req, res, cfg, monthOverride = '') {
     }
 
     return state;
+}
+
+/**
+ * Kỳ 'YYYY-MM' cộng/trừ delta tháng.
+ *
+ * Dùng Date.UTC chứ không new Date(y, m): máy chạy ở GMT+7 nên ngày 1 giờ địa phương lùi về
+ * tháng trước khi quy đổi, và tháng vừa tính ra sẽ lệch đúng một đơn vị ở các mốc chuyển năm.
+ */
+function addMonths(month, delta) {
+    const [year, mon] = String(month).split('-').map(Number);
+    if (!year || !mon) return '';
+
+    const d = new Date(Date.UTC(year, mon - 1 + delta, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
 /** Danh sách cột ngày cho khoảng [from, to]. */

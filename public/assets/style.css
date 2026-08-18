@@ -149,6 +149,17 @@ body.page-fit .foot { padding: 9px 24px; font-size: 11px; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #6b7280; }
+
+/* Ô chọn kỳ + hai nút lùi/tiến một tháng. Nút cao bằng ô chọn để hàng lọc không bị so le. */
+.month-step { display: flex; align-items: stretch; gap: 4px; }
+.month-step-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 28px; border: 1px solid #d1d9e2; border-radius: 7px;
+    background: #fff; color: #374151; font-size: 16px; line-height: 1;
+    text-decoration: none; user-select: none;
+}
+.month-step-btn:hover { background: #f3f4f6; text-decoration: none; }
+.month-step-btn.is-disabled { color: #cbd5e1; background: #f9fafb; cursor: default; }
 input[type=text], select {
     padding: 7px 10px; border: 1px solid #d1d9e2; border-radius: 7px;
     font-size: 14px; font-family: inherit; background: #fff; min-width: 150px;

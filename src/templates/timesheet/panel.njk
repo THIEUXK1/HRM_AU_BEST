@@ -20,9 +20,7 @@
             <label for="month">Tháng</label>
             {# Giới hạn theo khoảng CÓ QUẸT THẺ, không theo phân ca: kỳ chưa đồng bộ ca vẫn
                xem được thời gian có mặt, chặn ở đây thì mất luôn cả dữ liệu đang có. #}
-            <input type="month" id="month" name="month" value="{{ s.month }}"
-                   {% if s.punch_range[0] %}min="{{ s.punch_range[0] }}"{% endif %}
-                   {% if s.punch_range[1] %}max="{{ s.punch_range[1] }}"{% endif %}>
+            {{ ui.monthStepper(s, args, page_path) }}
         </div>
 
         <div class="field">
