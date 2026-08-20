@@ -88,5 +88,5 @@ và người dùng trước, đừng tự quyết:
 | Trình duyệt | Desktop hiện đại. Không cam kết hỗ trợ IE hay tối ưu mobile |
 | Ngôn ngữ giao diện | **Tiếng Việt** — mọi nhãn, thông báo lỗi, comment code |
 | Quy mô dữ liệu | Cỡ vài nghìn tới vài chục nghìn nhân viên; phân trang là bắt buộc |
-| Môi trường | Chỉ có **một**: Node.js (`npm start`, cổng 8080) trên máy dev, trỏ vào SQL Server production |
-| Ngôn ngữ | **Node.js là bản duy nhất.** Bản PHP và Go đã gỡ 2026-08-18 — xem [`js-architecture.md`](js-architecture.md) |
+| Môi trường | Hai bản trên cùng máy dev, cùng trỏ vào SQL Server production: PHP (`php -S 127.0.0.1:8081 -t public` hoặc Laragon, web root `public/`) và Node.js (`npm start`, cổng 8080) |
+| Ngôn ngữ | **PHP và Node.js chạy song song** từ 2026-08-20 — xem [`php-architecture.md`](php-architecture.md) và [`js-architecture.md`](js-architecture.md). Sửa nghiệp vụ phải sửa cả hai bản. Bản Go đã gỡ 2026-08-18 |

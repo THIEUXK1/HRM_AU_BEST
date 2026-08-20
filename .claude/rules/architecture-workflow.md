@@ -1,11 +1,17 @@
 # Quy trình làm việc & kiến trúc
 
-> Dự án chạy **một bản duy nhất: Node.js**. Mô tả thư mục, phân lớp và quy ước code nằm ở
-> [`js-architecture.md`](js-architecture.md) — đọc file đó trước khi viết code.
-> File này giữ phần **quy trình**: git flow, các bước cho mỗi thay đổi, và khi nào gọi subagent.
+> **2026-08-20 — bản PHP đã được khôi phục và đang chạy song song với bản Node.**
+> Bản PHP khôi phục từ commit `6ac59a4` rồi port toàn bộ phần bản Node đi thêm; số liệu bảng công
+> đã đối chiếu khớp 100% trên 6 kỳ (xem mục 6 của [`php-architecture.md`](php-architecture.md)).
+> Bản Node giữ lại để đối chiếu, sẽ gỡ sau khi bản PHP chạy ổn.
 >
-> Bản PHP và bản Go đã bị gỡ ngày 2026-08-18. Cần tra lại code cũ thì xem lịch sử git
-> (commit `6ac59a4` là commit cuối còn đủ cả ba bản).
+> - Kiến trúc bản PHP: [`php-architecture.md`](php-architecture.md) — **đọc trước khi viết code PHP**.
+> - Kiến trúc bản Node: [`js-architecture.md`](js-architecture.md).
+> - **Sửa nghiệp vụ phải sửa CẢ HAI BẢN** cho tới khi bản Node được gỡ; nếu không, lần đối chiếu
+>   sau sẽ lệch mà không rõ bên nào đúng.
+>
+> File này giữ phần **quy trình**: git flow, các bước cho mỗi thay đổi, và khi nào gọi subagent.
+> Bản Go đã bị gỡ ngày 2026-08-18 (commit `6ac59a4` là commit cuối còn đủ ba bản).
 
 ## 1. Phân lớp — tóm tắt
 
@@ -73,10 +79,14 @@ nhồi tiếp vào file cũ. Tách file cũ đang có thì xem mục "Vùng xám
 
 ### 2.1 Tầng view chạy 100% JS
 
+- **Trang chủ không render dữ liệu.** Route trang chỉ trả vỏ panel rỗng (`index.njk`), không gọi
+  service. Dữ liệu do JS nạp qua endpoint `/data` ngay khi trang mở → chỉ có MỘT đường sinh HTML.
 - Mọi tương tác (lọc, tìm kiếm, sắp xếp, phân trang, đổi số dòng/trang) đi qua `fetch()`.
   **Không full page reload.** Server đóng vai trò API trả JSON chứa HTML fragment.
 - **Event delegation trên `document`** — listener phải sống sót khi `innerHTML` bị thay.
-- **`history.pushState` sau mỗi lần nạp**, có xử lý `popstate` → Back/Forward đúng, URL copy/share được.
+- **Không đụng vào `history`/URL.** Thanh địa chỉ luôn sạch (`/timesheet`); trạng thái lọc giữ
+  trong bộ nhớ + `sessionStorage`. Đánh đổi đã chấp nhận (2026-08-20): mất Back-một-bước-lọc và
+  mất URL chia sẻ được bộ lọc. Tham số có sẵn trên URL lúc vào trang vẫn được tôn trọng.
 - **Luôn có fallback:** `fetch` lỗi → `location.href` điều hướng thật.
 - Link sang trang khác (vd. trang chi tiết) **không chặn** — để điều hướng bình thường.
 
@@ -95,16 +105,16 @@ Khi làm trang danh sách mới, tách 4 mảnh — **đừng viết lặp giữ
 ```
 src/services/<tên>.js              → hàm resolve...() trả object state
 src/templates/<domain>/panel.njk   → fragment HTML, chỉ đọc dữ liệu được truyền vào
-src/templates/<domain>/index.njk   → vỏ #<domain>-panel + data-* trạng thái ban đầu
-src/routes/<tên>.js                → route trang + route `/data` render panel qua app.locals.render
-public/assets/<tên>.js             → điều khiển AJAX, đọc trạng thái từ dataset
+src/templates/<domain>/index.njk   → vỏ #<domain>-panel rỗng + data-endpoint / data-page
+src/routes/<tên>.js                → route trang (chỉ vỏ) + route `/data` render panel qua app.locals.render
+public/assets/<tên>.js             → điều khiển AJAX, đọc cấu hình từ dataset
 ```
 
 Trang danh sách mới nên dùng lại `public/assets/list-view.js` (điều khiển AJAX dùng chung, cấu hình
 qua `data-list-view` / `data-endpoint` / `data-page`) thay vì viết file JS riêng.
 
 Xem mẫu đang chạy: `src/services/employees.js` / `src/templates/employees/{index,panel}.njk` /
-`src/routes/employees.js` / `public/assets/employees.js`.
+`src/routes/employees.js` / `public/assets/list-view.js`.
 
 ### 2.4 Không mở rộng stack
 
