@@ -7,7 +7,6 @@
  * Chạy:  npm start        (hoặc npm run dev để tự nạp lại khi sửa code)
  */
 
-const crypto = require('crypto');
 const path = require('path');
 
 const cookieParser = require('cookie-parser');
@@ -17,6 +16,8 @@ const nunjucks = require('nunjucks');
 
 const config = require('./src/config');
 const db = require('./src/db');
+const devReload = require('./src/devReload');
+const sessionStore = require('./src/sessionStore');
 const viewHelpers = require('./src/viewHelpers');
 
 const authRoutes = require('./src/routes/auth');
@@ -36,13 +37,17 @@ async function main() {
     const app = express();
     app.locals.cfg = cfg;
 
+    const dev = devReload.isDev();
+
     const env = nunjucks.configure(path.join(BASE_DIR, 'src', 'templates'), {
         autoescape: true,
         express: app,
         // Sửa template không phải khởi động lại khi chạy npm run dev.
-        noCache: process.env.HRM_DEV === '1',
+        noCache: dev,
     });
     viewHelpers.register(env);
+    // Global thay vì res.locals: fragment AJAX render qua env.render() không thấy res.locals.
+    env.addGlobal('dev_reload', dev);
 
     // Render ra chuỗi: fragment AJAX cần HTML dạng chuỗi để nhét vào JSON.
     app.locals.render = (template, context) => env.render(template, context);
@@ -50,23 +55,29 @@ async function main() {
     // Dùng chung thư mục asset với bản PHP/Go cho tới khi hai bản kia bị gỡ hết.
     app.use('/assets', express.static(path.join(BASE_DIR, 'public', 'assets')));
 
+    // Đặt trước router: endpoint SSE không được đi qua lớp kiểm tra đăng nhập.
+    if (dev) devReload.attach(app, BASE_DIR);
+
     app.use(express.urlencoded({ extended: false }));
     app.use(cookieParser());
 
     app.use(
         session({
             name: cfg.auth.session_name,
-            // Khoá ký cookie phiên. Để rỗng trong config thì sinh ngẫu nhiên mỗi lần khởi động —
-            // an toàn nhưng restart là mọi người phải đăng nhập lại.
-            secret: cfg.auth.secret_key || crypto.randomBytes(32).toString('hex'),
+            // Khoá ký cố định + kho lưu ghi ra đĩa: đăng nhập một lần là dùng mãi, kể cả sau khi
+            // khởi động lại tiến trình. Xem src/sessionStore.js.
+            secret: sessionStore.loadSecret(BASE_DIR, cfg.auth.secret_key),
+            store: new sessionStore.FileStore(BASE_DIR),
             resave: false,
             saveUninitialized: false,
+            // Gia hạn cookie sau mỗi request -> còn dùng là còn đăng nhập, không bị đá ra giữa chừng.
+            rolling: true,
             cookie: {
                 httpOnly: true,
                 sameSite: 'lax',
                 // Mạng nội bộ hiện chạy HTTP; bật lên khi nào lên HTTPS.
                 secure: false,
-                maxAge: cfg.auth.idle_minutes * 60 * 1000,
+                maxAge: cfg.auth.remember_days * 24 * 60 * 60 * 1000,
             },
         }),
     );

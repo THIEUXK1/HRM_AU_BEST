@@ -22,13 +22,12 @@ function context(req, user, state) {
     };
 }
 
-/** Khung ban đầu của trang danh sách. Mọi lần nạp sau đi qua /employees/data. */
+/** Vỏ trang danh sách: không đọc dữ liệu, mọi lần nạp đi qua /employees/data. */
 router.get(
     '/employees',
     loginRequired(async (req, res, user) => {
-        const state = await employeesService.resolve(req, res, req.app.locals.cfg);
-        const body = req.app.locals.render('employees/index.njk', context(req, user, state));
-        return { body, rows: state.rows.length, target: '' };
+        const ctx = baseContext(req, user, 'Danh sách nhân viên', 'page-fit', ['list-view.js']);
+        return { body: req.app.locals.render('employees/index.njk', ctx), rows: null, target: '' };
     }),
 );
 

@@ -33,7 +33,8 @@
             <select id="dept" name="dept">
                 <option value="">— Tất cả —</option>
                 {% for dp in s.depts %}
-                <option value="{{ dp.dept_code }}"{% if s.filters.dept == dp.dept_code %} selected{% endif %}>
+                {# Phải có s.filters.dept: mã rỗng cũng "bằng" bộ lọc rỗng, sẽ cướp mục "Tất cả". #}
+                <option value="{{ dp.dept_code }}"{% if s.filters.dept and s.filters.dept == dp.dept_code %} selected{% endif %}>
                     {{ dp.dept_name or dp.dept_code }} ({{ dp.total | num }})
                 </option>
                 {% endfor %}
@@ -62,7 +63,12 @@
             <span><span class="ts-key ts-absent">×</span> có ca, không quẹt thẻ</span>
             <span><span class="ts-key ts-partial">!</span> chỉ 1 lượt quẹt</span>
             <span><span class="ts-key ts-untracked">·</span> không dùng máy ZKTime</span>
-            <span><span class="ts-key ts-weekover">&nbsp;</span> tuần vượt {{ s.week_limit_hours }} h</span>
+            {% if s.normalize %}
+                <span><span class="ts-key ts-empty"></span> ô trống ở ngày có ca = cho nghỉ bù</span>
+                <span><span class="ts-key ts-weekover">&nbsp;</span> cắt hết mức vẫn vượt {{ s.week_limit_hours }} h</span>
+            {% else %}
+                <span><span class="ts-key ts-weekover">&nbsp;</span> tuần vượt {{ s.week_limit_hours }} h</span>
+            {% endif %}
         {% else %}
             <span><span class="ts-key">9.5</span> thời gian có mặt (chưa có phân ca nên không tính được công)</span>
             <span><span class="ts-key ts-partial">!</span> thiếu lượt quẹt</span>
@@ -83,7 +89,7 @@
 {% endif %}
 
 <div class="table-wrap ts-wrap">
-    <table class="ts-table">
+    <table class="ts-table ts-2col">
         <thead>
             <tr>
                 <th class="ts-name">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'employee_code', 'Nhân viên') }}</th>
@@ -93,24 +99,21 @@
                         <span class="ts-dow">{{ day.dow }}</span>
                     </th>
                 {% endfor %}
-                <th class="ts-total ts-total-days">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Ngày') }}</th>
+                <th class="ts-total ts-total-days"
+                    title="{% if s.normalize %}Số ngày công, ĐÃ TRỪ ngày cho nghỉ bù{% else %}Số ngày có chấm công{% endif %}">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Ngày') }}</th>
                 <th class="ts-total ts-total-hours" title="{{ 'Giờ công tính theo ca' if s.has_shift else 'Thời gian có mặt' }}">
                     {% if s.has_shift %}Giờ công{% else %}{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'total_minutes', 'Giờ') }}{% endif %}
                 </th>
-                <th class="ts-total ts-total-weeks"
-                    title="Số tuần có tổng giờ (công + tăng ca) vượt {{ s.week_limit_hours }} h">Tuần vượt</th>
-                <th class="ts-total ts-total-cut"
-                    title="Tổng giờ ĐÃ cắt khỏi bảng này để mọi tuần về dưới {{ s.week_limit_hours }} h">Đã cắt</th>
             </tr>
         </thead>
         <tbody>
         {% if not s.rows.length %}
-            <tr><td colspan="{{ s.days.length + 5 }}" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            <tr><td colspan="{{ s.days.length + 3 }}" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
         {% else %}
             {% for r in s.rows %}
                 {% set sum = s.summary(r.employee_code) %}
                 {% set weeks = s.week_list(r.employee_code) %}
-                {% set over = overDates(weeks) %}
+                {% set over = overDates(weeks, s.normalize) %}
                 {% set note = weekNotes(weeks) %}
                 <tr data-row>
                     <td class="ts-name" title="{{ r.employee_code }} · {{ r.full_name }} · {{ r.dept_name | dash }}">
@@ -127,17 +130,13 @@
                         <td class="{{ classes }}"{% if title %} title="{{ title }}"{% endif %}>{{ c.text }}</td>
                     {% endfor %}
 
-                    <td class="ts-total ts-total-days">{{ r.days_present if r.days_present else '—' }}</td>
+                    {# Chuẩn hoá: ngày cho nghỉ bù không còn là ngày công nên phải trừ ra. #}
+                    {% set daysPresent = r.days_present - (sum.days_comp_off if s.normalize and sum else 0) %}
+                    <td class="ts-total ts-total-days">{{ daysPresent if daysPresent > 0 else '—' }}</td>
                     <td class="ts-total ts-total-hours">
                         {%- if sum %}{{ (sum.minutes_work | hoursShort) or '—' }}
                         {%- elif r.total_minutes %}{{ r.total_minutes | hoursShort }}
                         {%- else %}—{% endif -%}
-                    </td>
-                    <td class="ts-total ts-total-weeks" title="{{ note }}">
-                        {{ sum.weeks_over if sum and sum.weeks_over else '—' }}
-                    </td>
-                    <td class="ts-total ts-total-cut" title="{{ note }}">
-                        {{ (sum.minutes_cut | hoursShort) if sum and sum.minutes_cut > 0 else '—' }}
                     </td>
                 </tr>
             {% endfor %}

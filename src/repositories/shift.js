@@ -22,6 +22,20 @@ const WORKDAY = 'V1';
  */
 const CALENDAR_FALLBACK = 'KQ_CALENDAR_Backup';
 
+/**
+ * Kỳ mà bảng KQ_CALENDAR_<năm> CÓ dòng nhưng phân ca không dùng được — phải bỏ qua để rơi
+ * xuống bảng dự phòng.
+ *
+ * 05–12/2025: cả công ty bị đổ về ca 'H', ca đêm về 0. Đối chiếu trên cùng người + cùng ngày
+ * với KQ_CALENDAR_Backup: 01–03/2025 hai bảng khớp 97–98%, từ 05/2025 chỉ còn ~54% — và phía
+ * lệch khỏi thực tế là bảng theo năm, vì Backup vẫn giữ 19–22 loại ca cùng ~20.000 dòng ca đêm
+ * mỗi tháng suốt cả năm.
+ *
+ * Liệt kê tay chứ không dò tự động: "tháng chỉ còn vài loại ca" cũng có thể là thật (tháng
+ * nghỉ dài), nên tự đoán sẽ có ngày chuyển nhầm một kỳ lành sang nguồn thiếu ngày lễ.
+ */
+const CALENDAR_UNTRUSTED = [['2025-05', '2025-12']];
+
 /** Số mã nhân viên tối đa mỗi câu lệnh: SQL Server chỉ nhận 2100 tham số, chừa chỗ cho 2 tham số ngày. */
 const CODE_CHUNK = 2000;
 
@@ -34,7 +48,7 @@ const CODE_CHUNK = 2000;
  */
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-const sourceCache = new Map(); // năm -> { source, at }
+const sourceCache = new Map(); // kỳ 'YYYY-MM' -> { source, at }
 let monthRangeCache = null; // { value, at }
 
 /**
@@ -50,35 +64,66 @@ async function tableHasRows(table, from, to) {
     return row !== null;
 }
 
+/** Ngày đầu và ngày cuối của kỳ 'YYYY-MM'. */
+function monthBounds(month) {
+    const year = Number(month.slice(0, 4));
+    const index = Number(month.slice(5, 7)) - 1;
+    return [dateKey(new Date(year, index, 1)), dateKey(new Date(year, index + 1, 0))];
+}
+
+/** Danh sách kỳ 'YYYY-MM' mà khoảng ngày [from, to] chạm vào. */
+function monthsBetween(from, to) {
+    const out = [];
+    const last = to.slice(0, 7);
+
+    const cursor = new Date(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, 1);
+    while (monthKey(cursor) <= last) {
+        out.push(monthKey(cursor));
+        cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return out;
+}
+
+/** Kỳ này có nằm trong danh sách bảng theo năm không đáng tin không. */
+function untrusted(month) {
+    return CALENDAR_UNTRUSTED.some(([lo, hi]) => month >= lo && month <= hi);
+}
+
 /**
  * Nguồn phân ca cho kỳ 'YYYY-MM', hoặc null nếu không bảng nào có dòng.
  *
- * Phải ĐẾM DÒNG chứ không chỉ kiểm tên bảng: KQ_CALENDAR_2026 và _2027 vẫn tồn tại nhưng rỗng,
- * kiểm theo tên thì kỳ 2026 sẽ trỏ vào bảng rỗng và không bao giờ tìm tới bảng dự phòng.
+ * Chọn theo TỪNG KỲ chứ không theo năm: 2025 có nửa năm đầu dùng được ở bảng theo năm (còn
+ * loại ngày lễ V4) và nửa cuối phải lấy từ bảng dự phòng. Chọn theo năm thì buộc phải hi sinh
+ * một trong hai nửa.
+ *
+ * Phải ĐẾM DÒNG chứ không chỉ kiểm tên bảng: KQ_CALENDAR_2027 vẫn tồn tại nhưng rỗng, kiểm
+ * theo tên thì kỳ đó sẽ trỏ vào bảng rỗng và không bao giờ tìm tới bảng dự phòng.
  */
 async function calendarSource(month) {
-    if (!month || month.length < 4) return null;
-    const year = month.slice(0, 4);
+    if (!month || month.length < 7) return null;
 
-    const cached = sourceCache.get(year);
+    const cached = sourceCache.get(month);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
         return cached.source;
     }
 
-    const from = `${year}-01-01`;
-    const to = `${year}-12-31`;
-    const table = `KQ_CALENDAR_${year}`;
-
-    const exists = await db.one(db.hrms(), 'SELECT 1 AS found FROM sys.tables WHERE name = @t', { t: table });
+    const [from, to] = monthBounds(month);
+    const table = `KQ_CALENDAR_${month.slice(0, 4)}`;
 
     let source = null;
-    if (exists && (await tableHasRows(table, from, to))) {
-        source = { table, daytype: true };
-    } else if (await tableHasRows(CALENDAR_FALLBACK, from, to)) {
+
+    if (!untrusted(month)) {
+        const exists = await db.one(db.hrms(), 'SELECT 1 AS found FROM sys.tables WHERE name = @t', { t: table });
+        if (exists && (await tableHasRows(table, from, to))) {
+            source = { table, daytype: true };
+        }
+    }
+
+    if (source === null && (await tableHasRows(CALENDAR_FALLBACK, from, to))) {
         source = { table: CALENDAR_FALLBACK, daytype: false };
     }
 
-    sourceCache.set(year, { source, at: Date.now() });
+    sourceCache.set(month, { source, at: Date.now() });
     return source;
 }
 
@@ -241,14 +286,17 @@ async function listAssignments(codes, from, to) {
     const unique = [...new Set(codes.filter(Boolean))];
     if (unique.length === 0) return out;
 
-    const firstYear = Number(from.slice(0, 4));
-    const lastYear = Number(to.slice(0, 4));
-
-    // Lịch chia theo năm, mà khoảng cần lấy có thể vắt qua giao thừa (tuần đầu tháng 1) -> quét
-    // từng năm trong khoảng, bảng năm nào không có thì bỏ qua.
-    for (let year = firstYear; year <= lastYear; year++) {
-        const source = await calendarSource(`${year}-01`);
+    // Nguồn phân ca chọn theo từng kỳ, mà khoảng cần lấy luôn nới ra trọn tuần nên hay vắt qua
+    // ranh giới tháng -> cắt khoảng theo kỳ, kỳ nào không có nguồn thì bỏ qua. Không gộp thành
+    // một câu: hai kỳ liền nhau có thể nằm ở hai bảng khác nhau (xem CALENDAR_UNTRUSTED).
+    for (const month of monthsBetween(from, to)) {
+        const source = await calendarSource(month);
         if (source === null) continue;
+
+        // Tổng số ngày quét không đổi so với việc gộp một câu, chỉ là chia nhỏ theo kỳ.
+        const [monthFrom, monthTo] = monthBounds(month);
+        const lo = monthFrom > from ? monthFrom : from;
+        const hi = monthTo < to ? monthTo : to;
 
         // Bảng dự phòng không có cột loại ngày -> chọn NULL để giữ nguyên hình dạng kết quả,
         // rồi suy theo thứ ở dưới. Làm vậy đỡ phải viết hai nhánh vòng lặp đọc dữ liệu.
@@ -263,7 +311,7 @@ async function listAssignments(codes, from, to) {
                    FROM dbo.${source.table}
                   WHERE WORK_DATE >= @from AND WORK_DATE <= @to
                     AND HR_HR_GH IN (${codeIn.sql})`,
-                { ...codeIn.params, from, to },
+                { ...codeIn.params, from: lo, to: hi },
             );
 
             for (const r of rows) {

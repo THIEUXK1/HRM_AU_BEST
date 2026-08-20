@@ -1,13 +1,15 @@
 /**
  * Driver chung cho các trang danh sách chạy hoàn toàn bằng AJAX (view chỉ là view).
- * Trang chủ chỉ render khung ban đầu; mọi thao tác lọc / sắp xếp / phân trang / đổi số dòng
- * đều gọi endpoint JSON rồi thay HTML bên trong panel. Không có full page reload.
+ *
+ * Server KHÔNG render dữ liệu cho trang: nó chỉ trả cái vỏ panel rỗng. Ngay khi trang mở,
+ * file này gọi endpoint JSON để lấy HTML của panel, và mọi thao tác lọc / sắp xếp / phân trang /
+ * đổi số dòng sau đó cũng đi cùng một đường. Nhờ vậy chỉ có MỘT chỗ sinh HTML (panel.njk),
+ * không có full page reload, và thanh địa chỉ không bao giờ bị thêm tham số.
  *
  * Cách dùng: đặt các data-attribute lên phần tử panel, JS tự đọc — nhờ vậy file này là
- * JS tĩnh, cache được, không nhúng biến PHP:
+ * JS tĩnh, cache được, không nhúng biến server:
  *   <div class="panel" id="..." data-list-view
- *        data-endpoint="employees_data.php" data-page="employees.php"
- *        data-per-page="25" data-is-manual="0">
+ *        data-endpoint="/employees/data" data-page="/employees">
  */
 (function () {
     var panel = document.querySelector('[data-list-view]');
@@ -15,13 +17,17 @@
 
     var endpoint = panel.dataset.endpoint;
     var pageUrl  = panel.dataset.page;
+    // Đường dẫn trang đăng nhập khác nhau giữa hai bản (/login của bản Node, login.php của bản
+    // PHP) -> để template khai báo, mặc định giữ nguyên đường cũ cho bản Node.
+    var loginUrl = panel.dataset.loginUrl || '/login';
 
     var qTimer = null;
     var resizeTimer = null;
     var fitTries = 0;
+    // Giá trị tạm cho tới khi response đầu tiên về — server không còn in trạng thái này ra HTML.
     var state = {
-        isManual: panel.dataset.isManual === '1',
-        perPage: parseInt(panel.dataset.perPage, 10) || 25
+        isManual: false,
+        perPage: 25
     };
 
     function inPanel(el) {
@@ -67,11 +73,110 @@
         }
     }
 
-    function load(qs, push) {
+    /**
+     * Nhớ chỗ đang xem để F5 (hoặc quay lại trang từ menu) không mất gì.
+     *
+     * Bộ lọc vốn đã nằm trên URL, nhưng URL trơn — vào lại từ menu, hay gõ lại địa chỉ — thì
+     * mất sạch; còn vị trí cuộn thì URL không mang được. Dùng sessionStorage nên mỗi tab nhớ
+     * riêng, đóng trình duyệt là quên: đúng nghĩa "chỗ tôi đang làm dở".
+     */
+    var STORE_KEY = 'list-view:' + pageUrl;
+    var scrollTimer = null;
+
+    // Trạng thái lọc hiện tại KHÔNG nằm trên URL (xem ghi chú ở load()) nên phải tự giữ ở đây.
+    // Chỉ lần vào trang đầu tiên mới đọc từ URL — để link chia sẻ vẫn mở đúng thứ được chia sẻ.
+    var curQs = location.search.replace(/^\?/, '');
+
+    function readSaved() {
+        // sessionStorage bị chặn (chế độ riêng tư) thì thôi, đừng vỡ trang.
+        try {
+            return JSON.parse(sessionStorage.getItem(STORE_KEY) || 'null');
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function saveNow() {
+        var wrap = panel.querySelector('.table-wrap');
+        try {
+            sessionStorage.setItem(STORE_KEY, JSON.stringify({
+                qs: curQs,
+                top: wrap ? wrap.scrollTop : 0,
+                left: wrap ? wrap.scrollLeft : 0,
+                y: window.scrollY || 0
+            }));
+        } catch (err) {}
+    }
+
+    /**
+     * Đưa bảng về đúng chỗ đã lưu. Đợi 2 lần rAF cho bảng dựng xong bề rộng cột rồi mới cuộn —
+     * cuộn sớm thì bảng còn hẹp, vị trí ngang sẽ trượt.
+     */
+    function applyScroll() {
+        var want = readSaved();
+        if (!want || want.qs !== curQs) { return; }
+
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+                var wrap = panel.querySelector('.table-wrap');
+                if (wrap) {
+                    wrap.scrollTop  = want.top || 0;
+                    wrap.scrollLeft = want.left || 0;
+                }
+                window.scrollTo(0, want.y || 0);
+            });
+        });
+    }
+
+    // Cuộn trong bảng: phần tử bị thay sau mỗi lần lọc nên nghe ở pha capture trên document.
+    document.addEventListener('scroll', function (e) {
+        if (e.target !== document && !inPanel(e.target)) { return; }
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(saveNow, 200);
+    }, true);
+
+    // Chốt lại ngay trước khi rời trang: F5 xảy ra nhanh hơn debounce ở trên.
+    window.addEventListener('pagehide', saveNow);
+
+    /**
+     * Nạp lại panel bằng AJAX. `remember` = có ghi lại chỗ đang xem hay không.
+     *
+     * Cố tình KHÔNG đụng vào history/URL: thanh địa chỉ phải luôn sạch (`/timesheet`), thao tác
+     * lọc là chuyện của view. Trạng thái giữ ở `curQs` + sessionStorage nên F5 hay vào lại từ
+     * menu vẫn đúng chỗ cũ. Đánh đổi: nút Back rời khỏi trang thay vì lùi một bước lọc, và URL
+     * không còn chia sẻ được bộ lọc đang xem.
+     */
+    /**
+     * Báo lỗi ngay trong panel thay vì điều hướng thật.
+     *
+     * Trước đây lỗi nạp -> `location.href` = trang kèm query: vừa reload vừa nhét tham số vào
+     * thanh địa chỉ, mà reload cũng không chữa được lỗi. Giữ nguyên bảng đang có, chỉ chèn dải
+     * cảnh báo lên đầu; lần nạp thành công kế tiếp thay innerHTML là dải này tự biến mất.
+     */
+    function showError(err) {
+        var box = panel.querySelector('[data-list-error]');
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'alert alert-error';
+            box.setAttribute('data-list-error', '');
+            panel.insertBefore(box, panel.firstChild);
+        }
+        box.textContent = 'Không nạp được dữ liệu: ' + ((err && err.message) || 'lỗi mạng')
+                        + '. Thử lọc lại; nếu vẫn lỗi thì xem log server.';
+        if (window.console) { console.error('[list-view] ' + endpoint, err); }
+    }
+
+    function load(qs, remember) {
         fetch(endpoint + (qs ? '?' + qs : ''), { credentials: 'same-origin' })
             .then(function (r) {
-                // Phiên đăng nhập hết hạn giữa chừng — về trang đăng nhập thay vì đổ JSON lỗi vào panel.
-                if (r.status === 401) { location.href = 'login.php'; return null; }
+                // Phiên đăng nhập hết hạn giữa chừng — về trang đăng nhập thay vì đổ JSON lỗi vào
+                // panel, kèm 'next' để đăng nhập xong quay lại đúng trang (bộ lọc nằm ở sessionStorage).
+                if (r.status === 401) {
+                    location.href = loginUrl + '?next=' + encodeURIComponent(pageUrl);
+                    return null;
+                }
+                // Lỗi server trả trang HTML -> r.json() sẽ ném lỗi khó hiểu. Nêu thẳng mã HTTP.
+                if (!r.ok) { throw new Error('HTTP ' + r.status); }
                 return r.json();
             })
             .then(function (data) {
@@ -81,15 +186,15 @@
                 restoreFocus(focused);
                 state.isManual = data.isManual;
                 state.perPage  = data.perPage;
-                if (push) {
-                    history.pushState({ qs: qs }, '', pageUrl + (qs ? '?' + qs : ''));
+                curQs = qs;
+                if (remember) {
+                    // Vừa lọc / đổi trang -> ghi đè chỗ cũ ngay, bảng mới thì cuộn cũ hết nghĩa.
+                    saveNow();
                 }
+                applyScroll();
                 autoFit();
             })
-            .catch(function () {
-                // Mất kết nối / lỗi mạng — chuyển sang điều hướng thật để không kẹt trang.
-                location.href = pageUrl + (qs ? '?' + qs : '');
-            });
+            .catch(showError);
     }
 
     // ----- Form lọc: submit / đổi dropdown / gõ tìm kiếm -----
@@ -101,8 +206,9 @@
     document.addEventListener('change', function (e) {
         var el = e.target;
         if (!inPanel(el) || !el.closest('form.filters')) { return; }
+        // Công tắc (checkbox) cũng lọc ngay như dropdown — bấm xong còn phải bấm "Lọc" là thừa.
         var isPicker = el.tagName === 'SELECT'
-                    || (el.tagName === 'INPUT' && (el.type === 'month' || el.type === 'date'));
+                    || (el.tagName === 'INPUT' && (el.type === 'month' || el.type === 'date' || el.type === 'checkbox'));
         if (isPicker) { submitForm(el.form); }
     });
     document.addEventListener('input', function (e) {
@@ -140,12 +246,20 @@
         load(qs, true);
     });
 
-    // ----- Nút back/forward trình duyệt -----
-    window.addEventListener('popstate', function (e) {
-        var qs = (e.state && typeof e.state.qs === 'string') ? e.state.qs : location.search.replace(/^\?/, '');
-        load(qs, false);
+    // ----- Công tắc chuẩn hoá ở layout: nạp lại bảng với cookie mới, URL không đổi -----
+    window.addEventListener('hrm:norm-changed', function () {
+        load(curQs, false);
     });
-    history.replaceState({ qs: location.search.replace(/^\?/, '') }, '', location.href);
+
+    // Không có handler popstate: trang không đẩy gì vào history nên cũng không có bước nào để lùi.
+
+    // ----- Nạp dữ liệu lần đầu -----
+    // Vỏ panel từ server là rỗng nên luôn phải nạp, không có nhánh "đã có sẵn dữ liệu".
+    // Tham số trên URL THẮNG bộ lọc đã lưu: link chia sẻ phải mở ra đúng thứ được chia sẻ.
+    (function boot() {
+        var saved = readSaved();
+        load(curQs || (saved && saved.qs) || '', false);
+    })();
 
     // ----- Auto-fit: co số dòng/trang theo chiều cao khả dụng khi đang ở chế độ tự động -----
     function autoFit() {
@@ -170,12 +284,13 @@
 
                 document.cookie = 'pp=' + fit + ';path=/;max-age=' + (60 * 60 * 24 * 30);
                 // Nạp lại đúng bộ lọc hiện tại (không đổi URL) — cookie mới sẽ tự áp dụng phía server.
-                load(location.search.replace(/^\?/, ''), false);
+                load(curQs, false);
             });
         });
     }
 
-    autoFit();
+    // Không gọi autoFit() ở đây: lúc này panel còn rỗng, chưa có dòng nào để đo.
+    // load() tự gọi sau mỗi lần nạp, kể cả lần đầu.
 
     window.addEventListener('resize', function () {
         clearTimeout(resizeTimer);

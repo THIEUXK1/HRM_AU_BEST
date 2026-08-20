@@ -17,6 +17,7 @@ const SORTABLE = {
     employee_code: 'e.employee_code',
     full_name: 'e.full_name',
     dept_name: 'e.dept_name',
+    dept_code: 'e.dept_code',
     days_present: 'COUNT(d.work_date)',
     total_minutes: 'SUM(d.work_minutes)',
 };
@@ -100,7 +101,7 @@ async function listEmployees(f, from, to, page, perPage) {
 
     const rows = await db.query(
         db.app(),
-        `SELECT e.employee_code, e.full_name, e.dept_name, e.zk_userid,
+        `SELECT e.employee_code, e.full_name, e.dept_code, e.dept_name, e.zk_userid,
                 days_present  = COUNT(d.work_date),
                 total_minutes = SUM(d.work_minutes),
                 days_partial  = SUM(CASE WHEN d.punch_count = 1 THEN 1 ELSE 0 END),
@@ -110,7 +111,7 @@ async function listEmployees(f, from, to, page, perPage) {
                 ON d.zk_userid = e.zk_userid
                AND d.work_date >= @from AND d.work_date <= @to
          ${where}
-         GROUP BY e.employee_code, e.full_name, e.dept_name, e.zk_userid
+         GROUP BY e.employee_code, e.full_name, e.dept_code, e.dept_name, e.zk_userid
          ORDER BY ${clause}
          OFFSET ${Number(offset)} ROWS FETCH NEXT ${Number(perPage)} ROWS ONLY`,
         { ...params, from, to },
@@ -119,6 +120,7 @@ async function listEmployees(f, from, to, page, perPage) {
     return rows.map((r) => ({
         employee_code: r.employee_code,
         full_name: str(r.full_name),
+        dept_code: str(r.dept_code),
         dept_name: str(r.dept_name),
         zk_userid: Number(r.zk_userid),
         days_present: Number(r.days_present || 0),
@@ -238,7 +240,8 @@ async function listDepartments(f) {
     const rows = await db.query(
         db.app(),
         `SELECT e.dept_code, dept_name = MAX(e.dept_name), total = COUNT(*)
-         FROM dbo.hrms_employees e ${where} AND e.dept_code IS NOT NULL
+         FROM dbo.hrms_employees e ${where}
+           AND e.dept_code IS NOT NULL AND LTRIM(RTRIM(e.dept_code)) <> ''
          GROUP BY e.dept_code ORDER BY COUNT(*) DESC`,
         params,
     );

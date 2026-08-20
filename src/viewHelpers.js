@@ -216,6 +216,11 @@ function tsCell(state, code, uid, dateStr) {
         // Cắt hết sạch giờ thì ô sẽ trống trơn, nhìn không khác gì ngày không đi làm -> hiện '0'
         // để thấy rõ là ngày có đi làm nhưng phần giờ đó đã bị cắt.
         if (c.work <= 0 && c.ot <= 0) {
+            // Chuẩn hoá: đó là ngày cho nghỉ bù -> để TRỐNG như mọi ngày không đi làm.
+            // Lý do vẫn nằm trong tooltip cho ai cần tra.
+            if (state.normalize) {
+                return cell('', '', note + ' · NGHỈ BÙ cho tuần vượt trần');
+            }
             return cell('0', 'ts-satoff', note);
         }
     }
@@ -273,7 +278,17 @@ function dgCell(state, code, uid, dateStr, isWeekend) {
     if (!c) return dgPlain(state.punch(uid, dateStr), isWeekend);
 
     const sym = c.ban ? state.short_label(c.ban) : EMPTY;
-    const note = shiftNote(c, c.ban, true);
+    let note = shiftNote(c, c.ban, true);
+
+    if (c.capped > 0) {
+        note += ' · đã cắt ' + hm(c.capped) + ' cho khỏi vượt trần tuần';
+
+        // Chuẩn hoá: ngày bị cắt sạch giờ là ngày cho nghỉ bù -> để TRỐNG như mọi ngày không đi
+        // làm. Giữ mã ca ở đây sẽ mâu thuẫn với số giờ đã về 0; lý do vẫn nằm trong tooltip.
+        if (state.normalize && c.work <= 0 && c.ot <= 0) {
+            return cell('', 'off', note + ' · NGHỈ BÙ cho tuần vượt trần');
+        }
+    }
 
     switch (c.status) {
         case 'untracked':
@@ -343,14 +358,18 @@ function weekNotes(weeks) {
     for (const w of weeks || []) {
         if (!w.over) continue;
 
-        let how;
-        if (w.sat <= 0) {
-            how = 'tuần này không làm T7 → cắt ' + hm(w.cut) + ' tăng ca T2–T6';
-        } else if (w.cut_after_sat <= 0) {
-            how = 'nghỉ T7 (−' + hm(w.sat) + ') là đủ';
-        } else {
-            how = 'nghỉ T7 (−' + hm(w.sat) + ') + cắt thêm ' + hm(w.cut_after_sat) + ' tăng ca T2–T6';
-        }
+        // Mô tả đúng việc ĐÃ làm (số do capWeeklyHours trả về), không suy ra theo công thức —
+        // quy tắc cắt có nhiều nhánh nên đoán lại là sai.
+        const parts = [];
+        if (w.week_cut > 0) parts.push('cắt ' + hm(w.week_cut) + ' tăng ca trong tuần');
+        if (w.month_cut > 0) parts.push('mượn ' + hm(w.month_cut) + ' tăng ca ngày khác trong kỳ');
+        if (w.sat_cut > 0) parts.push((w.sat_full ? 'nghỉ trọn T7' : 'cắt T7') + ' (−' + hm(w.sat_cut) + ')');
+
+        // let, không const: nhánh "cắt hết mức vẫn vượt" ngay dưới còn nối thêm vào chuỗi này.
+        let how = parts.join(' + ') || 'không cắt được gì mà không tạo ngày công lẻ';
+
+        // Cắt hết T7 lẫn tăng ca mà vẫn dư thì phải nói rõ, kẻo chế độ chuẩn hoá làm tưởng đã xong.
+        if (w.left > 0) how += ' — CẮT HẾT MỨC VẪN CÒN VƯỢT ' + hm(w.left);
 
         notes.push(`${dstr(w.from)}–${dstr(w.to)}: ${hm(w.total)}, vượt ${hm(w.cut)} → ${how}`);
     }
@@ -358,12 +377,18 @@ function weekNotes(weeks) {
     return notes.join(' | ');
 }
 
-/** Tập ngày thuộc tuần vượt trần, để tô nền cả tuần trên bảng. */
-function overDates(weeks) {
+/**
+ * Tập ngày thuộc tuần vượt trần, để tô nền cả tuần trên bảng.
+ *
+ * onlyUnresolved = true (chế độ chuẩn hoá): bỏ qua tuần đã cắt được về dưới trần, chỉ còn đánh
+ * dấu tuần cắt hết mức cho phép mà vẫn vượt — phần thật sự cần người xử lý.
+ */
+function overDates(weeks, onlyUnresolved) {
     const out = new Set();
 
     for (const w of weeks || []) {
         if (!w.over) continue;
+        if (onlyUnresolved && w.resolved) continue;
 
         const start = shiftService.parseDate(w.from);
         const end = shiftService.parseDate(w.to);

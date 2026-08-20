@@ -3,9 +3,10 @@
 /**
  * Xác thực + ghi nhật ký truy cập.
  *
- * Phiên nằm trong express-session với kho lưu mặc định (bộ nhớ tiến trình) — giống bản Go:
- * khởi động lại là mọi người phải đăng nhập lại. Chỉ lưu id người dùng và mốc thao tác cuối;
- * thông tin tài khoản đọc lại từ CSDL mỗi request để việc khoá tài khoản có hiệu lực ngay.
+ * Phiên nằm trong express-session với kho lưu ghi ra đĩa (src/sessionStore.js), khoá ký cố định
+ * và cookie hạn dài gia hạn liên tục — đăng nhập một lần là dùng mãi, kể cả sau khi khởi động
+ * lại tiến trình. Chỉ lưu id người dùng và mốc thao tác cuối; thông tin tài khoản đọc lại từ
+ * CSDL mỗi request để việc khoá tài khoản có hiệu lực ngay.
  */
 
 const bcrypt = require('bcryptjs');
@@ -30,10 +31,11 @@ async function currentUser(req, cfg) {
     const userId = req.session?.uid;
     if (!userId) return null;
 
-    // Hết hạn do không thao tác — đóng phiên thay vì để mở vô thời hạn trên máy dùng chung.
+    // Hết hạn do không thao tác. idle_minutes = 0 nghĩa là KHÔNG tự đăng xuất: hạn duy nhất còn
+    // lại là hạn cookie (auth.remember_days), mà hạn đó được gia hạn sau mỗi request.
     const idleLimitMs = cfg.auth.idle_minutes * 60 * 1000;
     const seen = req.session.seen || 0;
-    if (seen && Date.now() - seen > idleLimitMs) {
+    if (idleLimitMs > 0 && seen && Date.now() - seen > idleLimitMs) {
         destroySession(req);
         return null;
     }

@@ -361,21 +361,28 @@ function summarizeWeeks(cells, limitMinutes) {
 /**
  * Cắt bớt giờ HIỂN THỊ để mỗi tuần của một người không vượt trần.
  *
- * Thứ tự cắt theo cách bố trí thực tế: bỏ giờ THỨ BẢY trước (cho nghỉ bù thứ bảy là cách
- * thường dùng nhất), còn thiếu thì cắt tiếp GIỜ TĂNG CA của các ngày khác. Trong mỗi ngày,
- * cắt tăng ca trước rồi mới tới giờ công.
+ * KHÔNG để lại ngày đi làm dở dang: không ngày nào được cắt xuống dưới minDayMinutes. Nửa ngày
+ * công lẻ 6h vừa không giống cách bố trí thật, vừa khó đối chiếu khi tính lương. Thứ tự:
  *
- * Cắt từ ngày muộn nhất ngược lên: phần vượt trần là phần làm thêm ở cuối tuần, không phải
- * giờ của thứ hai.
+ *   1. Gọt TĂNG CA các ngày trong tuần, mỗi ngày chỉ tới mức còn là ngày công đủ dài.
+ *   2. Chưa đủ thì mượn TĂNG CA của ngày khác trong kỳ để bù, cũng theo mức trên.
+ *   3. Hết đường gọt thì mới cho nghỉ TRỌN thứ bảy — bỏ cả ngày là mất nhiều hơn phần vượt
+ *      nên để sau cùng.
+ *
+ * Trong mỗi ngày chỉ cắt TĂNG CA (trừ bước 3 bỏ trọn ngày), không đụng giờ công chuẩn.
  *
  * KHÔNG cắt giờ công chuẩn của T2-T6. Cắt vào đó là sửa lại chuyện người ta có mặt hay không,
  * khác hẳn với việc không tính công cho phần vượt trần.
  *
  * Tuần nào cắt hết thứ bảy và tăng ca mà vẫn vượt thì để nguyên phần còn lại — cột "tuần vượt"
  * vẫn đánh dấu, để trường hợp cần người xử lý tay không bị giấu đi.
+ *
+ * Trả Map(khoá tuần -> { left, week_cut, month_cut, sat_cut, sat_full }) để tầng trên vừa biết
+ * tuần nào còn vượt, vừa mô tả lại đúng việc đã làm thay vì đoán theo công thức.
  */
-function capWeeklyHours(cells, limitMinutes) {
-    if (limitMinutes <= 0) return;
+function capWeeklyHours(cells, limitMinutes, minDayMinutes = 8 * 60) {
+    const left = new Map();
+    if (limitMinutes <= 0) return left;
 
     const weeks = new Map();
 
@@ -388,29 +395,82 @@ function capWeeklyHours(cells, limitMinutes) {
         weeks.get(key).push(dateStr);
     }
 
-    for (const dates of weeks.values()) {
+    // Ngày muộn nhất trước: phần vượt trần là phần làm thêm ở cuối tuần, không phải giờ thứ hai.
+    const orderedWeeks = [...weeks.keys()].sort();
+
+    for (const key of orderedWeeks) {
+        const dates = weeks.get(key);
         let excess = dates.reduce((sum, d) => sum + cells.get(d).work + cells.get(d).ot, 0) - limitMinutes;
         if (excess <= 0) continue;
 
-        // Muộn nhất trước.
+        const inWeek = new Set(dates);
         const ordered = [...dates].sort().reverse();
 
-        // Lượt 1: thứ bảy — cắt được cả tăng ca lẫn giờ công.
+        // Lượt 1: gọt tăng ca các ngày TRONG TUẦN, mỗi ngày chỉ tới mức còn là ngày công đủ dài.
+        let weekCut = 0;
         for (const dateStr of ordered) {
             if (excess <= 0) break;
-            if (parseDate(dateStr).getDay() === 6) {
-                excess -= capCell(cells.get(dateStr), excess, true);
+            const cut = capCell(cells.get(dateStr), Math.min(excess, allowedCut(cells.get(dateStr), minDayMinutes)), false);
+            weekCut += cut;
+            excess -= cut;
+        }
+
+        // Lượt 2: chưa đủ thì mượn TĂNG CA CỦA NGÀY KHÁC TRONG KỲ để bù. Ưu tiên ngày cắt được
+        // nhiều nhất để đụng tới ít ngày nhất.
+        let monthCut = 0;
+        if (excess > 0) {
+            const outside = [...cells.keys()]
+                .filter((d) => !inWeek.has(d))
+                .sort((a, b) => allowedCut(cells.get(b), minDayMinutes) - allowedCut(cells.get(a), minDayMinutes));
+
+            for (const dateStr of outside) {
+                if (excess <= 0) break;
+                const cut = capCell(cells.get(dateStr), Math.min(excess, allowedCut(cells.get(dateStr), minDayMinutes)), false);
+                monthCut += cut;
+                excess -= cut;
             }
         }
 
-        // Lượt 2: các ngày còn lại — chỉ cắt tăng ca.
-        for (const dateStr of ordered) {
-            if (excess <= 0) break;
-            if (parseDate(dateStr).getDay() !== 6) {
-                excess -= capCell(cells.get(dateStr), excess, false);
+        // Lượt 3: hết đường gọt tăng ca -> cho nghỉ TRỌN thứ bảy. Chỉ tới bước này mới bỏ cả ngày,
+        // vì bỏ trọn là mất nhiều hơn phần vượt.
+        let satCut = 0;
+        let satFull = false;
+        if (excess > 0) {
+            const satDate = ordered.find((d) => parseDate(d).getDay() === 6 && cells.get(d).work + cells.get(d).ot > 0);
+            if (satDate) {
+                const sat = cells.get(satDate);
+                satCut = capCell(sat, sat.work + sat.ot, true);
+                satFull = true;
+                excess -= satCut;
             }
         }
+
+        // "Còn vượt" phải đo trên CHÍNH tuần đó: giờ mượn của ngày ngoài tuần làm tổng kỳ giảm
+        // đúng phần vượt, nhưng không kéo tuần này xuống dưới trần — nói ngược lại là dối bảng.
+        const weekTotal = dates.reduce((sum, d) => sum + cells.get(d).work + cells.get(d).ot, 0);
+
+        left.set(key, {
+            left: Math.max(0, weekTotal - limitMinutes),
+            week_cut: weekCut,
+            month_cut: monthCut,
+            sat_cut: satCut,
+            sat_full: satFull,
+        });
     }
+
+    return left;
+}
+
+/**
+ * Số phút TĂNG CA cắt được của một ngày mà ngày đó vẫn còn là ngày công đủ dài.
+ *
+ * Một công thức dùng chung cho mọi ngày: thứ bảy toàn tăng ca 8h thì cắt được 0 (đụng vào là
+ * thành ngày lẻ), thứ bảy 12h cắt được 4h, ngày thường 8h công + 4h tăng ca cắt được cả 4h.
+ */
+function allowedCut(cell, minDayMinutes) {
+    const total = cell.work + cell.ot;
+    if (total <= 0) return 0;
+    return Math.max(0, Math.min(cell.ot, total - minDayMinutes));
 }
 
 /** Cắt tối đa want phút khỏi một ô, tăng ca trước. Trả số phút thực sự cắt được. */
@@ -448,7 +508,9 @@ function summarizeCells(cells) {
         minutes_late: 0,
         minutes_ot: 0,
         weeks_over: 0,
+        weeks_unresolved: 0,
         minutes_cut: 0,
+        days_comp_off: 0,
     };
 
     for (const cell of cells.values()) {
@@ -512,6 +574,7 @@ module.exports = {
     shortLabels,
     hoursLabel,
     mondayOf,
+    isoWeekKey,
     parseDate,
     parseDateTime,
     buildSchedule,

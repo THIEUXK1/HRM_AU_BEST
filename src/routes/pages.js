@@ -67,9 +67,8 @@ router.get(
     '/access-logs',
     loginRequired(
         adminOnly(async (req, res, user) => {
-            const state = await accesslogsService.resolve(req, res, req.app.locals.cfg);
-            const body = req.app.locals.render('accesslogs/index.njk', accessLogsContext(req, user, state));
-            return { body, rows: state.rows.length, target: '' };
+            const ctx = baseContext(req, user, 'Nhật ký truy cập', 'page-fit', ['list-view.js']);
+            return { body: req.app.locals.render('accesslogs/index.njk', ctx), rows: null, target: '' };
         }),
     ),
 );

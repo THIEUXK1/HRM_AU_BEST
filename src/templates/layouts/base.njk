@@ -9,6 +9,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ page_title }} · {{ app_name }}</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body{% if body_class %} class="{{ body_class }}"{% endif %}>
@@ -37,8 +38,16 @@ if (localStorage.getItem('sidebarCollapsed') === '1') {
         </nav>
 
         <div class="sidebar-foot">
-            <div class="muted-sm">Nguồn dữ liệu</div>
-            <div class="mono-sm">HRMS → HRM_AU2</div>
+            {# Lựa chọn của cả hệ thống (lưu trong cookie 'norm'), không phải bộ lọc của một trang. #}
+            <label class="switch switch-dark" title="Bật: mọi bảng công hiện số ĐÃ CẮT cho khỏi vượt trần {{ week_limit_hours }} h/tuần — cắt thứ bảy trước, thiếu thì cắt tiếp tăng ca. Tắt: hiện giờ thực tế đã làm.">
+                <input type="checkbox" data-norm-switch{% if normalize %} checked{% endif %}>
+                <span>Chuẩn hoá {{ week_limit_hours }}h/tuần</span>
+            </label>
+
+            <div class="sidebar-source">
+                <div class="muted-sm">Nguồn dữ liệu</div>
+                <div class="mono-sm">HRMS → HRM_AU2</div>
+            </div>
         </div>
     </aside>
 
@@ -66,9 +75,11 @@ if (localStorage.getItem('sidebarCollapsed') === '1') {
 </div>
 
 <script src="/assets/layout.js"></script>
+<script src="/assets/select-search.js"></script>
 {% for script in scripts %}
 <script src="/assets/{{ script }}"></script>
 {% endfor %}
+{% if dev_reload %}<script src="/assets/dev-reload.js"></script>{% endif %}
 
 </body>
 </html>

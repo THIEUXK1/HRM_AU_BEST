@@ -27,13 +27,26 @@ function defaults() {
             // cắt bớt giờ hiển thị và đánh dấu để bố trí nghỉ bù (thường là cho nghỉ thứ bảy).
             max_week_hours: 66,
 
+            // Công tắc "chuẩn hoá" ở sidebar bật sẵn hay không khi người dùng chưa từng chọn.
+            // Bật = mở lên là thấy ngay số ĐÃ CẮT cho khỏi vượt trần tuần.
+            normalize_default: true,
+
+            // Một ngày đi làm phải dài tối thiểu bấy nhiêu giờ thì mới giữ lại khi cắt.
+            // Cắt xong mà thứ bảy còn dưới mức này thì thà cho nghỉ trọn ngày — xem capWeeklyHours.
+            min_workday_hours: 8,
+
             // Kỳ sớm nhất người dùng được xem. Để rỗng = không chặn.
             //
-            // Chốt 2026-01 vì dữ liệu trước đó không đủ tin để hiển thị: 2017–2023 có phân ca
-            // nhưng không có lượt quẹt nào để đối chiếu (zk_attendance_daily bắt đầu 2024-01-01);
-            // 05–12/2025 phân ca bị fill mặc định; và càng lùi càng khuyết người (2024 chỉ còn
-            // 17% số người có ca là hiện được, vì danh sách lấy từ ảnh chụp nhân sự hôm nay).
-            period_min: '2026-01',
+            // Chốt 2025-01 vì đó là ngày đầu tiên KQ_CALENDAR_Backup phủ tới. Trước đó không
+            // đủ tin để hiển thị: 2017–2023 có phân ca nhưng không có lượt quẹt nào để đối chiếu
+            // (zk_attendance_daily bắt đầu 2024-01-01), và càng lùi càng khuyết người vì danh
+            // sách lấy từ ảnh chụp nhân sự hôm nay — 2024 chỉ còn 27% số người có dữ liệu quẹt
+            // là hiện được, 2025 là 39%, 2026 là 68%.
+            //
+            // 05–12/2025 từng bị coi là không dùng được vì KQ_CALENDAR_2025 đổ hết về ca 'H';
+            // dữ liệu thật của giai đoạn đó nằm ở bảng dự phòng — xem CALENDAR_UNTRUSTED trong
+            // src/repositories/shift.js.
+            period_min: '2025-01',
 
             // Chặn trên cho kỳ mặc định của bảng công. Để rỗng = lấy kỳ mới nhất có phân ca.
             //
@@ -46,9 +59,12 @@ function defaults() {
         auth: {
             // Tên cookie riêng để không đụng phiên của ứng dụng khác chạy cùng máy.
             session_name: 'HRMAUSESS',
-            // Không thao tác quá số phút này thì phải đăng nhập lại — máy dùng chung ở văn phòng.
-            idle_minutes: 60,
-            // Khoá ký cookie phiên. Để rỗng thì sinh ngẫu nhiên lúc khởi động (restart = mất phiên).
+            // Không thao tác quá số phút này thì phải đăng nhập lại. Đặt 0 = KHÔNG tự đăng xuất.
+            idle_minutes: 0,
+            // Hạn của cookie phiên, gia hạn lại sau mỗi lần truy cập -> còn dùng là còn đăng nhập.
+            remember_days: 365,
+            // Khoá ký cookie phiên. Để rỗng thì tự sinh và cất ở storage/session.key (dùng lại
+            // sau mỗi lần khởi động). Xoá file đó = buộc mọi người đăng nhập lại.
             secret_key: '',
         },
         // Mã pháp nhân (LTD_ID) thuộc Việt Nam — mặc định danh sách chỉ hiện các đơn vị này.

@@ -19,6 +19,20 @@ const shiftService = require('./shift');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Công tắc "chuẩn hoá trần giờ tuần" có đang bật không.
+ *
+ * Công tắc nằm ở layout nên là lựa chọn của cả hệ thống, không của riêng trang: giữ trong cookie
+ * giống 'pp', mọi trang và mọi endpoint AJAX đọc cùng một chỗ. Chưa từng chọn thì theo mặc định
+ * ở config — vì vậy phải ghi cookie '0' khi TẮT, xoá cookie sẽ quay về mặc định (đang là bật).
+ */
+function isNormalized(req, cfg) {
+    const saved = req.cookies?.norm;
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+    return Boolean(cfg.app.normalize_default);
+}
+
 /** Dựng toàn bộ state cho trang bảng công tháng và bảng công theo ngày. */
 async function resolve(req, res, cfg) {
     // Mặc định mở kỳ MỚI NHẤT CÒN PHÂN CA, không phải tháng hiện tại: kỳ không có ca chỉ hiện
@@ -49,15 +63,20 @@ async function resolve(req, res, cfg) {
     state.shifts = new Map(); // employee_code -> Map(date -> cell)
     state.summaries = new Map(); // employee_code -> summary
     state.weeks = new Map(); // employee_code -> [week]
+    state.cut_days = new Map(); // employee_code -> Map(date -> { minutes, off })
     state.shift_legend = [];
     state.shift_range = [shiftFrom, shiftTo];
     state.week_limit_hours = cfg.app.max_week_hours;
+    state.min_workday_hours = cfg.app.min_workday_hours;
+
+    state.normalize = isNormalized(req, cfg);
 
     // Hàm tra cứu cho template — khỏi phải lồng hai tầng Map trong file .njk.
     state.cell = (code, date) => state.shifts.get(code)?.get(date) || null;
     state.summary = (code) => state.summaries.get(code) || null;
     state.punch = (uid, date) => state.grid.get(uid)?.get(date) || null;
     state.week_list = (code) => state.weeks.get(code) || [];
+    state.cut_cell = (code, date) => state.cut_days.get(code)?.get(date) || null;
     state.short_label = (ban) => {
         const item = state.shift_legend.find((x) => x.ban === ban);
         if (item) return item.short;
@@ -116,6 +135,7 @@ async function fill(state) {
 
     const inMonth = new Set(state.days.map((day) => day.date));
     const limitMinutes = state.week_limit_hours * 60;
+    const minDayMinutes = state.min_workday_hours * 60;
     const legend = new Map();
 
     for (const row of state.rows) {
@@ -148,7 +168,33 @@ async function fill(state) {
         // Đo tuần vượt trần TRƯỚC khi cắt: đo sau thì tuần nào cũng vừa đúng trần, cột
         // "tuần vượt" và "giờ cắt" sẽ luôn bằng 0 và giấu mất chuyện đã can thiệp.
         const weekly = shiftService.summarizeWeeks(cells, limitMinutes);
-        shiftService.capWeeklyHours(cells, limitMinutes);
+
+        // Phép cắt LUÔN được tính, nhưng chỉ ÁP vào số hiển thị khi bật chuẩn hoá: tắt thì bảng
+        // công phải là giờ thực tế (bản đối chiếu với máy chấm công), trong khi trang "Giờ bị cắt"
+        // vẫn phải trả lời được "bật lên thì mất những gì". Tắt thì cắt trên bản sao.
+        const planCells = state.normalize ? cells : cloneCells(cells);
+        const leftover = shiftService.capWeeklyHours(planCells, limitMinutes, minDayMinutes);
+
+        // Tuần vượt nhưng cắt được về đúng trần -> đã xử lý xong. Tuần cắt hết thứ bảy lẫn tăng ca
+        // mà vẫn vượt thì KHÔNG coi là hợp lệ — đó là ca cần người xử lý tay.
+        for (const week of weekly.weeks) {
+            const done = leftover.get(shiftService.isoWeekKey(shiftService.parseDate(week.from)));
+            week.left = done ? done.left : 0;
+            week.week_cut = done ? done.week_cut : 0;
+            week.month_cut = done ? done.month_cut : 0;
+            week.sat_cut = done ? done.sat_cut : 0;
+            week.sat_full = done ? done.sat_full : false;
+            week.resolved = week.over && week.left <= 0;
+        }
+
+        state.cut_days.set(
+            code,
+            new Map(
+                [...planCells]
+                    .filter(([, c]) => c.capped > 0)
+                    .map(([date, c]) => [date, { minutes: c.capped, off: c.work <= 0 && c.ot <= 0 }]),
+            ),
+        );
 
         state.shifts.set(code, cells);
         state.weeks.set(code, weekly.weeks);
@@ -159,9 +205,13 @@ async function fill(state) {
 
         const summary = shiftService.summarizeCells(monthCells);
         summary.weeks_over = weekly.over;
-        // Giờ đã cắt là số THỰC SỰ cắt được, không phải số cần cắt: tuần nào thứ bảy và
-        // tăng ca cộng lại vẫn không đủ bù phần vượt thì cắt được ít hơn.
-        summary.minutes_cut = [...cells.values()].reduce((sum, c) => sum + c.capped, 0);
+        summary.weeks_unresolved = weekly.weeks.filter((w) => w.over && !w.resolved).length;
+        // Phần bị cắt: chỉ tính các ngày THUỘC KỲ đang xem, ngày mượn của tháng liền kề không
+        // được cộng vào. Đọc từ kế hoạch nên có số ở cả hai chế độ công tắc.
+        const cutInMonth = [...state.cut_days.get(code)].filter(([date]) => inMonth.has(date));
+        summary.minutes_cut = cutInMonth.reduce((sum, [, c]) => sum + c.minutes, 0);
+        // Ngày bị cắt sạch giờ là ngày cho nghỉ bù -> không còn là ngày công.
+        summary.days_comp_off = cutInMonth.filter(([, c]) => c.off).length;
 
         state.summaries.set(code, summary);
         row.shift_summary = summary;
@@ -192,4 +242,9 @@ async function fill(state) {
     state.has_shift = true;
 }
 
-module.exports = { resolve };
+/** Bản sao nông của các ô — đủ để thử cắt mà không đụng vào số hiển thị của bảng công. */
+function cloneCells(cells) {
+    return new Map([...cells].map(([date, cell]) => [date, { ...cell }]));
+}
+
+module.exports = { resolve, isNormalized };

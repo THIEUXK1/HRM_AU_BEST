@@ -31,7 +31,8 @@
                 <select id="dept" name="dept">
                     <option value="">— Tất cả —</option>
                     {% for dp in s.depts %}
-                    <option value="{{ dp.dept_code }}"{% if s.filters.dept == dp.dept_code %} selected{% endif %}>
+                    {# Phải có s.filters.dept: mã rỗng cũng "bằng" bộ lọc rỗng, sẽ cướp mục "Tất cả". #}
+                    <option value="{{ dp.dept_code }}"{% if s.filters.dept and s.filters.dept == dp.dept_code %} selected{% endif %}>
                         {{ dp.dept_name or dp.dept_code }} ({{ dp.total | num }})
                     </option>
                     {% endfor %}

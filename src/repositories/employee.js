@@ -174,7 +174,10 @@ async function listDepartments(f) {
     const scope = { ltd: f.ltd, vn_only: f.vn_only, status: 'active', vn_ltd_ids: f.vn_ltd_ids, q: '', dept: '' };
     const { where, params } = buildWhere(scope);
 
-    const clause = where ? `${where} AND dept_code IS NOT NULL` : 'WHERE dept_code IS NOT NULL';
+    // Loại cả NULL lẫn chuỗi rỗng: mã rỗng không phải một phòng ban, mà option value="" của nó
+    // trùng giá trị với mục "— Tất cả —" nên trình duyệt hiện nhầm mục đó khi không lọc.
+    const empty = "dept_code IS NOT NULL AND LTRIM(RTRIM(dept_code)) <> ''";
+    const clause = where ? `${where} AND ${empty}` : `WHERE ${empty}`;
 
     const rows = await db.query(
         db.app(),

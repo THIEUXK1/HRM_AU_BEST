@@ -32,8 +32,10 @@
             <select id="dept" name="dept">
                 <option value="">— Tất cả —</option>
                 {% for dp in s.depts %}
-                <option value="{{ dp.dept_code }}"{% if s.filters.dept == dp.dept_code %} selected{% endif %}>
-                    {{ dp.dept_name or dp.dept_code }} ({{ dp.total | num }})
+                {# Hiện mã phòng ban cho khớp cột "Phòng ban" của bảng; tên đầy đủ đưa vào title. #}
+                {# Phải có s.filters.dept: mã rỗng cũng "bằng" bộ lọc rỗng, sẽ cướp mục "Tất cả". #}
+                <option value="{{ dp.dept_code }}" title="{{ dp.dept_name }}"{% if s.filters.dept and s.filters.dept == dp.dept_code %} selected{% endif %}>
+                    {{ dp.dept_code or dp.dept_name }} ({{ dp.total | num }})
                 </option>
                 {% endfor %}
             </select>
@@ -56,6 +58,9 @@
     <div class="dg-legend-top">
         {% if s.has_shift %}
             <span class="dg-badge dg-badge-work">TÍNH CÔNG THEO CA</span>
+            {% if s.normalize %}
+                <span class="dg-badge dg-badge-norm" title="Đang xem theo phương án đã cắt cho khỏi vượt trần tuần">ĐÃ CHUẨN HOÁ</span>
+            {% endif %}
         {% else %}
             <span class="dg-badge dg-badge-none">CHƯA CÓ PHÂN CA</span>
         {% endif %}
@@ -87,9 +92,10 @@
                 <th rowspan="2" class="dg-info dg-col-stt">STT</th>
                 <th rowspan="2" class="dg-info dg-col-code">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'employee_code', 'Mã NV') }}</th>
                 <th rowspan="2" class="dg-info dg-col-name">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'full_name', 'Họ và tên') }}</th>
-                <th rowspan="2" class="dg-info dg-col-dept">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'dept_name', 'Phòng ban') }}</th>
+                <th rowspan="2" class="dg-info dg-col-dept">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'dept_code', 'Phòng ban') }}</th>
                 <th colspan="{{ s.days.length }}" class="dg-head-calendar">LỊCH THÁNG {{ s.month }}</th>
-                <th rowspan="2" class="dg-head-summary dg-sum-1">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Công') }}</th>
+                <th rowspan="2" class="dg-head-summary dg-sum-1"
+                    title="{% if s.normalize %}Số ngày công, ĐÃ TRỪ ngày cho nghỉ bù{% else %}Số ngày có chấm công{% endif %}">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Công') }}</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-2" title="{{ 'Giờ công tính theo ca' if s.has_shift else 'Thời gian có mặt' }}">
                     {% if s.has_shift %}Giờ công{% else %}{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'total_minutes', 'Giờ') }}{% endif %}
                 </th>
@@ -97,9 +103,7 @@
                 <th rowspan="2" class="dg-head-summary dg-sum-4" title="Ngày có ca nhưng không quẹt thẻ">Vắng</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-5" title="Ngày chỉ có 1 lượt quẹt">Thiếu</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-6"
-                    title="Số tuần có tổng giờ (công + tăng ca) vượt {{ s.week_limit_hours }} h">Tuần&nbsp;vượt</th>
-                <th rowspan="2" class="dg-head-summary dg-sum-7"
-                    title="Tổng giờ ĐÃ cắt khỏi bảng này để mọi tuần về dưới {{ s.week_limit_hours }} h — cắt thứ bảy trước, rồi tới tăng ca">Đã&nbsp;cắt</th>
+                    title="{% if s.normalize %}Số tuần cắt hết mức vẫn còn vượt {{ s.week_limit_hours }} h{% else %}Số tuần có tổng giờ (công + tăng ca) vượt {{ s.week_limit_hours }} h{% endif %}">Tuần&nbsp;vượt</th>
             </tr>
             <tr class="dg-head-sub">
                 {% for day in s.days %}
@@ -112,18 +116,18 @@
         </thead>
         <tbody>
         {% if not s.rows.length %}
-            <tr><td colspan="{{ s.days.length + 11 }}" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
+            <tr><td colspan="{{ s.days.length + 10 }}" class="empty">Không tìm thấy nhân viên nào khớp bộ lọc.</td></tr>
         {% else %}
             {% for r in s.rows %}
                 {% set sum = s.summary(r.employee_code) %}
                 {% set weeks = s.week_list(r.employee_code) %}
-                {% set over = overDates(weeks) %}
+                {% set over = overDates(weeks, s.normalize) %}
                 {% set note = weekNotes(weeks) %}
                 <tr data-row class="dg-row{% if loop.index0 % 2 %} dg-row-alt{% endif %}">
                     <td class="dg-info dg-col-stt">{{ (s.paging.page - 1) * s.paging.per_page + loop.index }}</td>
                     <td class="dg-info dg-col-code">{{ r.employee_code }}</td>
                     <td class="dg-info dg-col-name" title="{{ r.full_name }}">{{ r.full_name or '(chưa có tên)' }}</td>
-                    <td class="dg-info dg-col-dept" title="{{ r.dept_name }}">{{ r.dept_name | dash }}</td>
+                    <td class="dg-info dg-col-dept" title="{{ r.dept_code }} · {{ r.dept_name }}">{{ r.dept_code | dash }}</td>
 
                     {% for day in s.days %}
                         {% set c = dgCell(s, r.employee_code, r.zk_userid, day.date, day.is_weekend) %}
@@ -136,7 +140,9 @@
                         <td class="{{ classes }}" title="{{ title }}">{{ c.text }}</td>
                     {% endfor %}
 
-                    <td class="dg-sum dg-sum-1">{{ r.days_present if r.days_present else '—' }}</td>
+                    {# Chuẩn hoá: ngày cho nghỉ bù không còn là ngày công nên phải trừ ra. #}
+                    {% set daysPresent = r.days_present - (sum.days_comp_off if s.normalize and sum else 0) %}
+                    <td class="dg-sum dg-sum-1">{{ daysPresent if daysPresent > 0 else '—' }}</td>
                     <td class="dg-sum dg-sum-2">
                         {%- if sum %}{{ (sum.minutes_work | hoursShort) or '—' }}
                         {%- elif r.total_minutes %}{{ r.total_minutes | hoursShort }}
@@ -145,11 +151,10 @@
                     <td class="dg-sum dg-sum-3 dg-sum-warn">{{ sum.days_late if sum and sum.days_late else '—' }}</td>
                     <td class="dg-sum dg-sum-4 dg-sum-bad">{{ sum.days_absent if sum and sum.days_absent else '—' }}</td>
                     <td class="dg-sum dg-sum-5 dg-sum-warn">{{ r.days_partial if r.days_partial else '—' }}</td>
-                    <td class="dg-sum dg-sum-6 dg-sum-bad" title="{{ note }}">
-                        {{ sum.weeks_over if sum and sum.weeks_over else '—' }}
-                    </td>
-                    <td class="dg-sum dg-sum-7 dg-sum-bad" title="{{ note }}">
-                        {{ (sum.minutes_cut | hoursShort) if sum and sum.minutes_cut > 0 else '—' }}
+                    {# Chuẩn hoá: cột "tuần vượt" chỉ đếm tuần CẮT HẾT MỨC VẪN CÒN VƯỢT. #}
+                    {% set weeksOver = (sum.weeks_unresolved if s.normalize else sum.weeks_over) if sum else 0 %}
+                    <td class="dg-sum dg-sum-6{% if weeksOver %} dg-sum-bad{% endif %}" title="{{ note }}">
+                        {{ weeksOver if weeksOver else '—' }}
                     </td>
                 </tr>
             {% endfor %}
@@ -190,12 +195,21 @@
         <span class="dg-legend-break"></span>
 
         <span class="dg-legend-title">Trần giờ tuần:</span>
-        <span><b class="dg-k dg-week-over">&nbsp;</b> tuần vượt {{ s.week_limit_hours }} h (công + tăng ca)</span>
-        <span><b class="dg-k dg-sat-off">T7</b> thứ bảy của tuần vượt — ứng viên cho nghỉ bù</span>
-        <span class="dg-note">
-            Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Đã cắt</b> để xem từng tuần vượt bao nhiêu
-            và phương án cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp tăng ca T2–T6.
-        </span>
+        {% if s.normalize %}
+            <span><b class="dg-k dg-off">&nbsp;</b> ô trống ở ngày có ca = cho nghỉ bù để tuần về dưới trần</span>
+            <span><b class="dg-k dg-week-over">&nbsp;</b> tuần cắt hết mức vẫn còn vượt {{ s.week_limit_hours }} h — cần xử lý tay</span>
+            <span class="dg-note">
+                Đang xem theo phương án đã cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp
+                tăng ca T2–T6. Tắt công tắc <b>Chuẩn hoá</b> để xem lại giờ trước khi cắt.
+            </span>
+        {% else %}
+            <span><b class="dg-k dg-week-over">&nbsp;</b> tuần vượt {{ s.week_limit_hours }} h (công + tăng ca)</span>
+            <span><b class="dg-k dg-sat-off">T7</b> thứ bảy của tuần vượt — ứng viên cho nghỉ bù</span>
+            <span class="dg-note">
+                Rê chuột lên cột <b>Tuần vượt</b> hoặc <b>Đã cắt</b> để xem từng tuần vượt bao nhiêu
+                và phương án cắt: nghỉ thứ bảy trước, thiếu bao nhiêu thì cắt tiếp tăng ca T2–T6.
+            </span>
+        {% endif %}
 
         <span class="dg-note">
             Giờ công là phần giao giữa thời gian có mặt và các chặng bắt buộc của ca (đã trừ nghỉ giữa ca).

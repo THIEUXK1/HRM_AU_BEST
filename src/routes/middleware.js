@@ -5,6 +5,7 @@
  */
 
 const authService = require('../services/auth');
+const shiftTimesheetService = require('../services/shiftTimesheet');
 
 /** Thanh điều hướng dùng chung mọi trang.
  *  Nhật ký truy cập chứa dấu vết của mọi người dùng -> chỉ quản trị viên thấy mục đó. */
@@ -14,6 +15,7 @@ const MENU = [
     { path: '/attendance', label: 'Chấm công', icon: '🕒', admin: false },
     { path: '/timesheet', label: 'Bảng công tháng', icon: '📅', admin: false },
     { path: '/daily-grid', label: 'Bảng công theo ngày', icon: '📋', admin: false },
+    { path: '/cut-hours', label: 'Giờ bị cắt', icon: '✂', admin: false },
     { path: '/sync-logs', label: 'Log đồng bộ', icon: '🔄', admin: false },
     { path: '/access-logs', label: 'Nhật ký truy cập', icon: '🛡', admin: true },
 ];
@@ -121,6 +123,9 @@ function baseContext(req, user, pageTitle = '', bodyClass = '', scripts = []) {
         body_class: bodyClass,
         scripts,
         user,
+        // Công tắc chuẩn hoá trần giờ tuần: lựa chọn chung của cả hệ thống, layout nào cũng in.
+        normalize: shiftTimesheetService.isNormalized(req, cfg),
+        week_limit_hours: cfg.app.max_week_hours,
         menu: MENU.filter((m) => !m.admin || isAdmin),
         current_path: req.path,
         now_text: nowText(),

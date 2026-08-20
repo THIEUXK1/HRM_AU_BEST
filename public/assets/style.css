@@ -56,14 +56,23 @@ a:hover { text-decoration: underline; }
 .nav-icon { width: 18px; text-align: center; flex: none; }
 .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.sidebar-foot { margin-top: auto; padding: 16px 18px; border-top: 1px solid rgba(255,255,255,.08); }
+.sidebar-foot {
+    margin-top: auto; padding: 14px 14px 16px;
+    border-top: 1px solid rgba(255,255,255,.08);
+    display: flex; flex-direction: column; gap: 12px;
+}
+.sidebar-source { padding: 0 4px; }
 
 /* ---------- Sidebar thu gọn (nhớ trạng thái qua localStorage, đọc sớm trong header.php) ---------- */
 html.sidebar-collapsed .sidebar { width: 64px; flex: 0 0 64px; }
 html.sidebar-collapsed .brand { flex-direction: column; gap: 8px; padding: 14px 8px; }
 html.sidebar-collapsed .brand-text,
 html.sidebar-collapsed .nav-label,
-html.sidebar-collapsed .sidebar-foot { display: none; }
+html.sidebar-collapsed .sidebar-source { display: none; }
+/* Thu gọn menu vẫn phải bấm được công tắc — chỉ giấu phần chữ, giữ lại ô tích. */
+html.sidebar-collapsed .sidebar-foot { padding: 12px 8px; align-items: center; }
+html.sidebar-collapsed .sidebar-foot .switch { padding: 6px; }
+html.sidebar-collapsed .sidebar-foot .switch span { display: none; }
 html.sidebar-collapsed .nav-item { justify-content: center; padding: 9px 0; }
 html.sidebar-collapsed .nav-icon { width: auto; font-size: 18px; }
 .muted-sm { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #64748b; }
@@ -109,6 +118,9 @@ tbody tr:hover { background: #f8fafc; }
 td.wrap { white-space: normal; min-width: 180px; }
 .code { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
 .empty { padding: 40px; text-align: center; color: #9ca3af; }
+/* Ô số căn phải cho dễ so, ô cảnh báo tô đỏ — dùng ở trang giờ bị cắt. */
+.num    { text-align: right; font-variant-numeric: tabular-nums; }
+.is-bad { color: #b91c1c; font-weight: 600; }
 
 /* ---------- Bảng cố định: chia cột theo tỉ lệ, không cuộn ngang ---------- */
 .table-fixed { overflow-x: hidden; }
@@ -149,6 +161,23 @@ body.page-fit .foot { padding: 9px 24px; font-size: 11px; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #6b7280; }
+
+/* Công tắc trong hàng lọc — cao bằng ô chọn để hàng không so le. */
+.switch {
+    display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    padding: 7px 12px; border: 1px solid #d1d9e2; border-radius: 7px; background: #fff;
+    font-size: 13px; color: #374151;
+}
+.switch input { margin: 0; cursor: pointer; }
+.switch:has(input:checked) { background: #eef2ff; border-color: #a5b4fc; color: #4338ca; font-weight: 600; }
+
+/* Bản cho nền tối của sidebar. */
+.switch-dark {
+    padding: 8px 10px; font-size: 12px;
+    background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); color: #cbd5e1;
+}
+.switch-dark:hover { background: rgba(255,255,255,.12); color: #fff; }
+.switch-dark:has(input:checked) { background: #2563eb; border-color: #2563eb; color: #fff; }
 
 /* Ô chọn kỳ + hai nút lùi/tiến một tháng. Nút cao bằng ô chọn để hàng lọc không bị so le. */
 .month-step { display: flex; align-items: stretch; gap: 4px; }
@@ -236,11 +265,19 @@ tbody tr.is-weekend td { background: #fcfcfd; color: #6b7280; }
     width: 44px; font-weight: 600; background: #fbfcfe;
     border-left: 1px solid #e3e8ef;
 }
-.ts-table .ts-total-days  { right: 176px; }
-.ts-table .ts-total-hours { right: 120px; }
-.ts-table .ts-total-weeks { right: 60px; }
-.ts-table .ts-total-cut   { right: 0; }
-.ts-table .ts-total-weeks, .ts-table .ts-total-cut { color: #b91c1c; }
+/* Toạ độ ghim phải phụ thuộc số cột tổng của từng bảng: bảng công tháng có 2, trang giờ bị cắt có 3. */
+.ts-2col .ts-total-days  { right: 60px; }
+.ts-2col .ts-total-hours { right: 0; }
+.ts-3col .ts-total-days  { right: 120px; }
+.ts-3col .ts-total-hours { right: 60px; }
+.ts-3col .ts-total-weeks { right: 0; }
+.ts-table .ts-total-weeks { color: #b91c1c; }
+
+/* Trang "Giờ bị cắt": ô là số giờ bị lấy đi, ngày bị cắt trọn đậm hơn vì đó là ngày nghỉ bù. */
+.ts-table td.ts-cut     { background: #fff1f2; color: #be123c; font-weight: 600; }
+.ts-table td.ts-cut-off { background: #ffe4e6; color: #9f1239; font-weight: 700; }
+.ts-key.ts-cut     { background: #fff1f2; color: #be123c; }
+.ts-key.ts-cut-off { background: #ffe4e6; color: #9f1239; font-weight: 700; }
 .ts-table thead .ts-total { z-index: 4; background: #f8fafc; }
 .ts-table tbody tr:hover .ts-total { background: #f3f6fa; }
 .ts-daynum { display: block; font-size: 12px; color: #374151; }
@@ -297,6 +334,7 @@ body.is-legend-hidden .ts-legend { display: none; }
 .dg-badge-work     { background: #f0fdf4; color: #15803d; border-color: #86efac; }
 .dg-badge-calendar { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
 .dg-badge-none     { background: #fffbeb; color: #b45309; border-color: #fcd34d; }
+.dg-badge-norm     { background: #eef2ff; color: #4338ca; border-color: #a5b4fc; }
 .dg-alert          { margin: 10px 18px 0; }
 
 .dg-scroll { overflow: auto; }
@@ -363,13 +401,12 @@ body.is-legend-hidden .ts-legend { display: none; }
     font-variant-numeric: tabular-nums; min-width: 46px;
     border-left: 1px solid #cbd5e1;
 }
-.dg-sum-1 { right: 276px; }
-.dg-sum-2 { right: 230px; }
-.dg-sum-3 { right: 184px; }
-.dg-sum-4 { right: 138px; }
-.dg-sum-5 { right: 92px; }
-.dg-sum-6 { right: 46px; }
-.dg-sum-7 { right: 0; }
+.dg-sum-1 { right: 230px; }
+.dg-sum-2 { right: 184px; }
+.dg-sum-3 { right: 138px; }
+.dg-sum-4 { right: 92px; }
+.dg-sum-5 { right: 46px; }
+.dg-sum-6 { right: 0; }
 .dg-sum-warn { color: #b45309; }
 .dg-sum-bad  { color: #b91c1c; }
 .dg-row-alt .dg-sum { background: #e2e8f0; }
@@ -458,3 +495,26 @@ body.page-auth {
     .table-fixed { overflow-x: auto; }
     .table-fixed table { table-layout: auto; }
 }
+
+/* ---------- Ô chọn có tìm kiếm (select-search.js) ---------- */
+/* Popup nằm ở <body> chứ không trong panel: list-view.js thay innerHTML của panel sau mỗi lần lọc. */
+.ss-pop {
+    position: fixed; z-index: 60; display: none;
+    background: #fff; border: 1px solid #d1d9e2; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .14); overflow: hidden;
+}
+.ss-pop.is-open { display: block; }
+.ss-input {
+    display: block; width: 100%; box-sizing: border-box;
+    padding: 8px 10px; border: 0; border-bottom: 1px solid #eef1f5;
+    font-size: 14px; font-family: inherit; outline: none;
+}
+.ss-pop.is-plain .ss-input { display: none; }
+.ss-list { list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow-y: auto; }
+.ss-item {
+    padding: 6px 9px; border-radius: 6px; font-size: 14px; color: #374151;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ss-item.is-selected { font-weight: 600; }
+.ss-item.is-active { background: #eff4ff; color: #1d4fd7; }
+.ss-empty { padding: 10px 9px; font-size: 13px; color: #9ca3af; }
