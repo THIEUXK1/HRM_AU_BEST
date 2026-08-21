@@ -37,6 +37,8 @@ async function resolve(req, res, cfg, monthOverride = '', ignoreCode = false) {
     const state = {
         paging: paging.resolve(req, res, cfg.app.per_page, true),
         period_min: cfg.app.period_min,
+        // Máy không phải máy chấm công (máy chấm cơm) — repository lọc theo danh sách này.
+        ignore_sensor_ids: cfg.app.ignore_sensor_ids || [],
         month: range.month,
         from: range.from,
         to: range.to,
@@ -50,6 +52,8 @@ async function resolve(req, res, cfg, monthOverride = '', ignoreCode = false) {
             dir: paging.orDefault(q.dir, 'asc'),
             vn_only: paging.orDefault(q.scope, 'vn') === 'vn',
             vn_ltd_ids: cfg.vn_ltd_ids,
+            // Ẩn người không còn chấm công từ mốc này — xem app.punch_since ở config.
+            punch_since: cfg.app.punch_since || '',
         },
         emp: null,
         daily: [],
@@ -79,7 +83,7 @@ async function loadOne(state) {
     state.emp = await attendanceRepo.findEmployeeBrief(state.code);
     if (state.emp === null) return;
 
-    state.daily = await attendanceRepo.listDailyByEmployee(state.code, state.from, state.to);
+    state.daily = await attendanceRepo.listDailyByEmployee(state.code, state.from, state.to, state.ignore_sensor_ids);
 
     state.summary = {
         days_present: state.daily.length,
@@ -97,6 +101,7 @@ async function loadList(state) {
         state.to,
         state.paging.page,
         state.paging.per_page,
+        state.ignore_sensor_ids,
     );
 }
 
@@ -137,6 +142,7 @@ async function resolveTimesheet(req, res, cfg, monthOverride = '') {
             state.rows.map((r) => r.zk_userid),
             state.from,
             state.to,
+            state.ignore_sensor_ids,
         );
     } catch (err) {
         state.error = err.message;

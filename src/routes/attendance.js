@@ -6,6 +6,7 @@ const express = require('express');
 
 const attendanceService = require('../services/attendance');
 const shiftTimesheetService = require('../services/shiftTimesheet');
+const punchDetailService = require('../services/punchDetail');
 const { baseContext, loginRequired, loginRequiredJson, panelJson } = require('./middleware');
 
 const router = express.Router();
@@ -25,7 +26,7 @@ function shell(req, user, title, scripts) {
 }
 
 const LIST_SCRIPTS = ['list-view.js'];
-const GRID_SCRIPTS = ['list-view.js', 'daily-grid.js'];
+const GRID_SCRIPTS = ['list-view.js', 'daily-grid.js', 'punch-modal.js'];
 
 // ---------- Chấm công ----------
 
@@ -84,6 +85,23 @@ router.get(
         const ctx = context(req, user, state, 'Bảng công theo ngày', '/daily-grid', GRID_SCRIPTS);
         const payload = panelJson(req, 'dailygrid/panel.njk', ctx, state.paging);
         return { payload, rows: state.rows.length, target: '' };
+    }),
+);
+
+// ---------- Lượt quẹt của một ô (hộp thoại, dùng chung cho cả hai lưới) ----------
+
+router.get(
+    '/timesheet/punches',
+    loginRequiredJson(async (req, res, user) => {
+        const state = await punchDetailService.resolve(req.query.code, req.query.date, req.app.locals.cfg);
+        const html = req.app.locals.render('timesheet/punches.njk', { p: state });
+
+        // rows = số lượt quẹt đọc được, để nhật ký truy cập ghi đúng khối lượng dữ liệu đã xem.
+        return {
+            payload: { html, error: state.error },
+            rows: state.punches.length + state.punches_next.length,
+            target: state.employee ? state.employee.employee_code : '',
+        };
     }),
 );
 

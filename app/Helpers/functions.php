@@ -90,9 +90,6 @@ function weekNotes(array $weeks): string
         if (($w['week_cut'] ?? 0) > 0) {
             $parts[] = 'cắt ' . hm((int) $w['week_cut']) . ' tăng ca trong tuần';
         }
-        if (($w['month_cut'] ?? 0) > 0) {
-            $parts[] = 'mượn ' . hm((int) $w['month_cut']) . ' tăng ca ngày khác trong kỳ';
-        }
         if (($w['sat_cut'] ?? 0) > 0) {
             $parts[] = (($w['sat_full'] ?? false) ? 'nghỉ trọn T7' : 'cắt T7')
                      . ' (−' . hm((int) $w['sat_cut']) . ')';

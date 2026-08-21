@@ -226,6 +226,18 @@ function tsCell(state, code, uid, dateStr) {
     }
 
     switch (c.status) {
+        // Không có phân ca: ô là THỜI GIAN CÓ MẶT, nên in tổng công + tăng ca chứ không tách
+        // hai phần — phép tách 8h/phần dư chỉ để cắt trần tuần, không phải số liệu thật.
+        case 'noshift':
+            // 'có mặt' phải cộng lại phần đã cắt: sau khi cắt, work+ot là số HIỂN THỊ, nói đó là
+            // thời gian có mặt thì mâu thuẫn ngay với cặp giờ vào/ra in cùng dòng.
+            return cell(
+                hoursShort(c.work + c.ot),
+                'ts-noshift',
+                `vào ${hhmm(c.in)} · ra ${hhmm(c.out)} · có mặt ${hm(c.work + c.ot + c.capped)}`
+                + ' · KHÔNG CÓ PHÂN CA, số này là thời gian có mặt (gồm cả nghỉ giữa ca)'
+                + (c.capped > 0 ? ' · ĐÃ CẮT ' + hm(c.capped) + ' cho khỏi vượt trần tuần' : ''),
+            );
         case 'late':
             return cell(hoursShort(c.work), 'ts-late', note + ' · ĐI TRỄ ' + hm(c.late));
         case 'early':
@@ -291,6 +303,13 @@ function dgCell(state, code, uid, dateStr, isWeekend) {
     }
 
     switch (c.status) {
+        // Không có phân ca -> giữ ký hiệu '✓' như dgPlain vẫn dùng, chỉ nói rõ trong tooltip.
+        case 'noshift':
+            return cell('✓', isWeekend ? 'work-weekend' : 'work',
+                `Vào ${hhmm(c.in)} · ra ${hhmm(c.out)} · có mặt ${hm(c.work + c.ot + c.capped)}`
+                + ' · KHÔNG CÓ PHÂN CA, số này là thời gian có mặt (gồm cả nghỉ giữa ca)'
+                + (c.capped > 0 ? ' · đã cắt ' + hm(c.capped) + ' cho khỏi vượt trần tuần' : ''));
+
         case 'untracked':
             return cell('·', 'unknown',
                 note + ' · cả kỳ không có lượt quẹt nào trên máy ZKTime — nhiều khả năng'
@@ -362,7 +381,6 @@ function weekNotes(weeks) {
         // quy tắc cắt có nhiều nhánh nên đoán lại là sai.
         const parts = [];
         if (w.week_cut > 0) parts.push('cắt ' + hm(w.week_cut) + ' tăng ca trong tuần');
-        if (w.month_cut > 0) parts.push('mượn ' + hm(w.month_cut) + ' tăng ca ngày khác trong kỳ');
         if (w.sat_cut > 0) parts.push((w.sat_full ? 'nghỉ trọn T7' : 'cắt T7') + ' (−' + hm(w.sat_cut) + ')');
 
         // let, không const: nhánh "cắt hết mức vẫn vượt" ngay dưới còn nối thêm vào chuỗi này.

@@ -17,4 +17,7 @@ auditRows(null);
 
 view('layouts/header', ['pageTitle' => 'Bảng công theo ngày', 'bodyClass' => 'page-fit', 'user' => $user]);
 view('dailygrid/index');
-view('layouts/footer', ['scripts' => ['list-view.js', 'daily-grid.js']]);
+
+// Hộp thoại lượt quẹt: mở khi ấn vào một ô của lưới.
+view('layouts/punch_modal');
+view('layouts/footer', ['scripts' => ['list-view.js', 'daily-grid.js', 'punch-modal.js']]);

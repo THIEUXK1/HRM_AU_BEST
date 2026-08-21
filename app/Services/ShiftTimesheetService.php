@@ -394,12 +394,16 @@ function summarizeWeeks(array $cells, int $limitMinutes): array
  * KHÔNG để lại ngày đi làm dở dang: không ngày nào được cắt xuống dưới $minDayMinutes. Nửa ngày
  * công lẻ 6h vừa không giống cách bố trí thật, vừa khó đối chiếu khi tính lương. Thứ tự:
  *
- *   1. Gọt TĂNG CA các ngày trong tuần, mỗi ngày chỉ tới mức còn là ngày công đủ dài.
- *   2. Chưa đủ thì mượn TĂNG CA của ngày khác trong kỳ để bù, cũng theo mức trên.
- *   3. Hết đường gọt thì mới cho nghỉ TRỌN thứ bảy — bỏ cả ngày là mất nhiều hơn phần vượt
- *      nên để sau cùng.
+ *   1. Gọt TĂNG CA các ngày trong tuần, chia đều theo tỉ lệ tăng ca của từng ngày (planWeekCut),
+ *      mỗi ngày chỉ tới mức còn là ngày công đủ dài.
+ *   2. Chưa đủ thì cho nghỉ TRỌN thứ bảy — bỏ cả ngày là mất nhiều hơn phần vượt nên để sau.
  *
- * Trong mỗi ngày chỉ cắt TĂNG CA (trừ bước 3 bỏ trọn ngày), không đụng giờ công chuẩn.
+ * Chỉ cắt TRONG CHÍNH tuần vượt. Từng có bước mượn tăng ca của ngày khác trong kỳ, nhưng nó làm
+ * tuần vượt không bao giờ đi tới được bước nghỉ thứ bảy: phần vượt bị trừ sang ngày của tuần
+ * khác nên $excess về 0, trong khi 'left' đo trên chính tuần này -> tuần vẫn vượt, vẫn bị tô đỏ
+ * mà thứ bảy thì không được cắt. Bỏ hẳn bước đó (2026-08-20).
+ *
+ * Trong mỗi ngày chỉ cắt TĂNG CA (trừ bước 2 bỏ trọn ngày), không đụng giờ công chuẩn.
  *
  * KHÔNG cắt giờ công chuẩn của T2–T6. Cắt vào đó là sửa lại chuyện người ta có mặt hay không,
  * khác hẳn với việc không tính công cho phần vượt trần.
@@ -409,9 +413,9 @@ function summarizeWeeks(array $cells, int $limitMinutes): array
  *
  * Số phút đã cắt ghi vào $cell['capped'] để view giải thích được con số đang hiện.
  *
- * $cells nhận THAM CHIẾU và bị sửa tại chỗ. Trả [khoá tuần => ['left','week_cut','month_cut',
- * 'sat_cut','sat_full']] để tầng trên vừa biết tuần nào còn vượt, vừa mô tả lại đúng việc đã
- * làm thay vì đoán theo công thức.
+ * $cells nhận THAM CHIẾU và bị sửa tại chỗ. Trả [khoá tuần => ['left','week_cut','sat_cut',
+ * 'sat_full']] để tầng trên vừa biết tuần nào còn vượt, vừa mô tả lại đúng việc đã làm thay vì
+ * đoán theo công thức.
  */
 function capWeeklyHours(array &$cells, int $limitMinutes, int $minDayMinutes = 480): array
 {
@@ -425,7 +429,6 @@ function capWeeklyHours(array &$cells, int $limitMinutes, int $minDayMinutes = 4
         $weeks[date('o-W', strtotime((string) $date))][] = (string) $date;
     }
 
-    // Ngày muộn nhất trước: phần vượt trần là phần làm thêm ở cuối tuần, không phải giờ thứ hai.
     ksort($weeks);
 
     foreach ($weeks as $key => $dates) {
@@ -439,48 +442,20 @@ function capWeeklyHours(array &$cells, int $limitMinutes, int $minDayMinutes = 4
             continue;
         }
 
-        $inWeek  = array_flip($dates);
+        // Ngày muộn nhất trước — chỉ còn dùng cho lượt 2 (tìm thứ bảy) và để phá hoà ở phần lẻ.
         $ordered = $dates;
         rsort($ordered);
 
-        // Lượt 1: gọt tăng ca các ngày TRONG TUẦN, mỗi ngày chỉ tới mức còn là ngày công đủ dài.
+        // Lượt 1: gọt tăng ca các ngày TRONG TUẦN, chia đều theo tỉ lệ tăng ca của từng ngày.
         $weekCut = 0;
-        foreach ($ordered as $d) {
-            if ($excess <= 0) {
-                break;
-            }
-            $want = min($excess, allowedCut($cells[$d], $minDayMinutes));
-            $cut  = capCellMinutes($cells[$d], $want, false);
+        foreach (planWeekCut($cells, $dates, $excess, $minDayMinutes) as $d => $want) {
+            $cut = capCellMinutes($cells[$d], $want, false);
             $weekCut += $cut;
             $excess  -= $cut;
         }
 
-        // Lượt 2: chưa đủ thì mượn TĂNG CA CỦA NGÀY KHÁC TRONG KỲ để bù. Ưu tiên ngày cắt được
-        // nhiều nhất để đụng tới ít ngày nhất.
-        $monthCut = 0;
-        if ($excess > 0) {
-            $outside = array_values(array_filter(
-                array_keys($cells),
-                static fn($d) => !isset($inWeek[(string) $d])
-            ));
-            usort(
-                $outside,
-                static fn($a, $b) => allowedCut($cells[$b], $minDayMinutes) <=> allowedCut($cells[$a], $minDayMinutes)
-            );
-
-            foreach ($outside as $d) {
-                if ($excess <= 0) {
-                    break;
-                }
-                $want = min($excess, allowedCut($cells[$d], $minDayMinutes));
-                $cut  = capCellMinutes($cells[$d], $want, false);
-                $monthCut += $cut;
-                $excess   -= $cut;
-            }
-        }
-
-        // Lượt 3: hết đường gọt tăng ca -> cho nghỉ TRỌN thứ bảy. Chỉ tới bước này mới bỏ cả ngày,
-        // vì bỏ trọn là mất nhiều hơn phần vượt.
+        // Lượt 2: gọt hết mức mà vẫn vượt -> cho nghỉ TRỌN thứ bảy. Chỉ tới bước này mới bỏ cả
+        // ngày, vì bỏ trọn là mất nhiều hơn phần vượt.
         $satCut  = 0;
         $satFull = false;
         if ($excess > 0) {
@@ -495,23 +470,118 @@ function capWeeklyHours(array &$cells, int $limitMinutes, int $minDayMinutes = 4
             }
         }
 
-        // "Còn vượt" phải đo trên CHÍNH tuần đó: giờ mượn của ngày ngoài tuần làm tổng kỳ giảm
-        // đúng phần vượt, nhưng không kéo tuần này xuống dưới trần — nói ngược lại là dối bảng.
+        // Đo lại trên CHÍNH tuần đó sau khi đã cắt: tuần nào cắt hết mức mà vẫn vượt thì phải
+        // còn dấu đỏ để người xử lý tay.
         $weekTotal = 0;
         foreach ($dates as $d) {
             $weekTotal += (int) $cells[$d]['work'] + (int) $cells[$d]['ot'];
         }
 
         $left[$key] = [
-            'left'      => max(0, $weekTotal - $limitMinutes),
-            'week_cut'  => $weekCut,
-            'month_cut' => $monthCut,
-            'sat_cut'   => $satCut,
-            'sat_full'  => $satFull,
+            'left'     => max(0, $weekTotal - $limitMinutes),
+            'week_cut' => $weekCut,
+            'sat_cut'  => $satCut,
+            'sat_full' => $satFull,
         ];
     }
 
     return $left;
+}
+
+/**
+ * Chia phần vượt trần của MỘT tuần cho các ngày, theo tỉ lệ tăng ca của từng ngày.
+ *
+ * Trước đây vét cạn từ ngày muộn nhất trở về: chủ nhật và thứ bảy bị gọt sạch tăng ca trong khi
+ * thứ hai đến thứ tư còn nguyên — nhìn bảng là thấy ngay chỗ can thiệp. Chia theo tỉ lệ thì mỗi
+ * ngày cùng mất khoảng chừng ấy phần trăm tăng ca của chính nó, đường giờ giữ nguyên hình dáng.
+ *
+ * Ngày nào phần chia vượt sức chứa (cắt thêm là thành ngày công dở dang) thì chốt ở kịch trần rồi
+ * rời vòng chia, phần thiếu chia lại cho các ngày còn dư — lặp tới khi không ai tràn nữa.
+ *
+ * Không làm tròn: chia đúng từng phút, phần lẻ dồn theo dư số lớn nhất, hoà thì ưu tiên ngày muộn
+ * hơn (phần vượt trần vốn là phần làm thêm ở cuối tuần).
+ *
+ * Trả [ngày => số phút cắt], chỉ gồm ngày có cắt. KHÔNG sửa $cells.
+ */
+function planWeekCut(array $cells, array $dates, int $excess, int $minDayMinutes): array
+{
+    $plan = [];
+
+    // Sức chứa từng ngày: cắt tới đây là hết mức mà ngày vẫn còn là ngày công đủ dài.
+    $room = [];
+    foreach ($dates as $d) {
+        $allowed = allowedCut($cells[$d], $minDayMinutes);
+        if ($allowed > 0) {
+            $room[$d] = $allowed;
+        }
+    }
+
+    $remain = $excess;
+
+    while ($remain > 0 && $room !== []) {
+        $totalOt = 0;
+        foreach (array_keys($room) as $d) {
+            $totalOt += (int) $cells[$d]['ot'];
+        }
+        if ($totalOt <= 0) {
+            break;
+        }
+
+        $share = [];
+        foreach (array_keys($room) as $d) {
+            $share[$d] = $remain * (int) $cells[$d]['ot'] / $totalOt;
+        }
+
+        // Vòng chốt: những ngày không gánh nổi phần chia của mình.
+        $spilled = [];
+        foreach ($room as $d => $cap) {
+            if ($share[$d] >= $cap) {
+                $spilled[] = $d;
+            }
+        }
+
+        if ($spilled !== []) {
+            foreach ($spilled as $d) {
+                $plan[$d] = ($plan[$d] ?? 0) + $room[$d];
+                $remain  -= $room[$d];
+                unset($room[$d]);
+            }
+            continue;
+        }
+
+        // Không ai tràn -> chia trọn phần còn lại ngay trong vòng này.
+        $parts = [];
+        $given = 0;
+        foreach (array_keys($room) as $d) {
+            $parts[$d] = (int) floor($share[$d]);
+            $given    += $parts[$d];
+        }
+
+        $rest       = $remain - $given;
+        $byRemainder = array_keys($room);
+        usort($byRemainder, static function ($a, $b) use ($share) {
+            $diff = fmod($share[$b], 1) <=> fmod($share[$a], 1);
+            return $diff !== 0 ? $diff : strcmp($b, $a); // hoà thì ưu tiên ngày muộn hơn
+        });
+
+        foreach ($byRemainder as $d) {
+            if ($rest <= 0) {
+                break;
+            }
+            $parts[$d]++;
+            $rest--;
+        }
+
+        foreach ($parts as $d => $minutes) {
+            if ($minutes > 0) {
+                $plan[$d] = ($plan[$d] ?? 0) + $minutes;
+            }
+        }
+
+        $remain = $rest;
+    }
+
+    return $plan;
 }
 
 /**
@@ -557,6 +627,44 @@ function capCellMinutes(array &$cell, int $want, bool $includeWork): int
     return $cut;
 }
 
+/**
+ * Ô công dựng từ THỜI GIAN CÓ MẶT, cho người không được phân ca ngày nào trong kỳ.
+ *
+ * Không có ca thì không biết đâu là giờ chuẩn đâu là tăng ca, nhưng vẫn phải áp được trần giờ
+ * tuần — nếu không, người làm 92h/tuần mà không có ca sẽ không bị cắt và cũng không bị đánh dấu
+ * (đã xảy ra: 7040 HUANG FENG HUA, kỳ 08/2026, 92,2h và 88,8h hai tuần liền).
+ *
+ * Quy ước: mỗi ngày coi $minDayMinutes đầu là giờ công, phần dư là tăng ca — đúng thứ tự mà
+ * capWeeklyHours gọt (tăng ca trước, không đụng giờ công). Đây là ƯỚC LƯỢNG, vì thời gian có
+ * mặt còn gồm cả nghỉ giữa ca; status 'noshift' để view nói rõ điều đó.
+ *
+ * Trả null khi ngày đó không đủ căn cứ tính giờ (không quẹt, hoặc chỉ 1 lượt).
+ */
+function presenceShiftCell(?array $punch, int $minDayMinutes): ?array
+{
+    if ($punch === null || (int) $punch['punch_count'] < 2 || !$punch['work_minutes']) {
+        return null;
+    }
+
+    $total = (int) $punch['work_minutes'];
+
+    return [
+        'ban'         => '',
+        'daytype'     => '',
+        'status'      => 'noshift',
+        'std'         => 0,
+        'work'        => min($total, $minDayMinutes),
+        'late'        => 0,
+        'early'       => 0,
+        'ot'          => max(0, $total - min($total, $minDayMinutes)),
+        'night'       => false,
+        'cross_night' => false,
+        'capped'      => 0,
+        'in'          => (int) strtotime((string) $punch['first_in']),
+        'out'         => (int) strtotime((string) $punch['last_out']),
+    ];
+}
+
 /** Cộng dồn các ô trong tháng của một người thành số liệu cuối dòng. */
 function summarizeShiftCells(array $cells): array
 {
@@ -569,6 +677,10 @@ function summarizeShiftCells(array $cells): array
         'minutes_work'     => 0,
         'minutes_late'     => 0,
         'minutes_ot'       => 0,
+        // Công + tăng ca. Đây mới là con số trần giờ tuần đang đo, nên cũng là con số phải hiện
+        // ở cuối dòng: cắt trần gần như chỉ trừ vào tăng ca, in riêng minutes_work thì bật hay
+        // tắt chuẩn hoá đều ra một số y hệt, trông như phép cắt không làm gì.
+        'minutes_total'    => 0,
         'weeks_over'       => 0,
         'weeks_unresolved' => 0,
         'minutes_cut'      => 0,
@@ -592,6 +704,7 @@ function summarizeShiftCells(array $cells): array
         $sum['minutes_work'] += $c['work'];
         $sum['minutes_late'] += $c['late'];
         $sum['minutes_ot']   += $c['ot'];
+        $sum['minutes_total'] += $c['work'] + $c['ot'];
     }
 
     return $sum;
@@ -681,7 +794,7 @@ function resolveShiftTimesheetListing(array $get): array
         $uids  = array_column($state['rows'], 'zk_userid');
 
         $assign = listShiftAssignments($codes, $rangeFrom, $rangeTo);
-        $punches = listTimesheetDaily($uids, $rangeFrom, $punchTo);
+        $punches = listTimesheetDaily($uids, $rangeFrom, $punchTo, $GLOBALS['config']['app']['ignore_sensor_ids'] ?? []);
 
         $limitMinutes  = (int) $state['weekLimitHours'] * 60;
         $minDayMinutes = (int) $state['minWorkdayHours'] * 60;
@@ -726,6 +839,18 @@ function resolveShiftTimesheetListing(array $get): array
                 );
             }
 
+            // Không được phân ca ngày nào -> dựng ô từ THỜI GIAN CÓ MẶT, để trần giờ tuần vẫn áp
+            // được. Không có bước này thì người không có ca làm 92h/tuần vẫn trắng trơn: không
+            // cắt, không đánh dấu (xem presenceShiftCell).
+            if (!$cells) {
+                foreach ($rangeDates as $date) {
+                    $cell = presenceShiftCell($daily[$date] ?? null, $minDayMinutes);
+                    if ($cell !== null) {
+                        $cells[$date] = $cell;
+                    }
+                }
+            }
+
             // Đo tuần vượt trần TRƯỚC khi cắt: đo sau thì tuần nào cũng vừa đúng trần, cột
             // "tuần vượt" và "giờ cắt" sẽ luôn bằng 0 và giấu mất chuyện đã can thiệp.
             $weekly = summarizeWeeks($cells, $limitMinutes);
@@ -744,12 +869,11 @@ function resolveShiftTimesheetListing(array $get): array
             foreach ($weekly['weeks'] as $wkey => $week) {
                 $done = $leftover[$wkey] ?? null;
 
-                $weekly['weeks'][$wkey]['left']      = $done['left'] ?? 0;
-                $weekly['weeks'][$wkey]['week_cut']  = $done['week_cut'] ?? 0;
-                $weekly['weeks'][$wkey]['month_cut'] = $done['month_cut'] ?? 0;
-                $weekly['weeks'][$wkey]['sat_cut']   = $done['sat_cut'] ?? 0;
-                $weekly['weeks'][$wkey]['sat_full']  = $done['sat_full'] ?? false;
-                $weekly['weeks'][$wkey]['resolved']  = $week['over'] && ($done['left'] ?? 0) <= 0;
+                $weekly['weeks'][$wkey]['left']     = $done['left'] ?? 0;
+                $weekly['weeks'][$wkey]['week_cut'] = $done['week_cut'] ?? 0;
+                $weekly['weeks'][$wkey]['sat_cut']  = $done['sat_cut'] ?? 0;
+                $weekly['weeks'][$wkey]['sat_full'] = $done['sat_full'] ?? false;
+                $weekly['weeks'][$wkey]['resolved'] = $week['over'] && ($done['left'] ?? 0) <= 0;
             }
 
             // Ngày bị cắt, đọc từ bản KẾ HOẠCH nên có số ở cả hai chế độ công tắc.
@@ -775,6 +899,14 @@ function resolveShiftTimesheetListing(array $get): array
             // Phần bị cắt: chỉ tính các ngày THUỘC KỲ đang xem, ngày mượn của tháng liền kề không
             // được cộng vào.
             $cutInMonth = array_intersect_key($cutDays, $monthDates);
+
+            // Người không được phân ca ngày nào trong kỳ (chuyên gia, khối dùng máy chấm riêng)
+            // thì KHÔNG dựng số liệu cuối dòng: một summary toàn số 0 vẫn là "có summary", view
+            // sẽ in '—' và không bao giờ rơi xuống nhánh thời gian có mặt — ô từng ngày có số
+            // mà cột tổng lại trống.
+            if (!$inMonth) {
+                continue;
+            }
 
             $unresolved = 0;
             foreach ($weekly['weeks'] as $week) {

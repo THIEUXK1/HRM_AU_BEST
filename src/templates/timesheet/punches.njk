@@ -1,0 +1,99 @@
+{#
+    Fragment: nội dung hộp thoại "lượt quẹt của một ngày".
+    Cần trong context: p (state của services/punchDetail.js).
+
+    Chỉ đọc dữ liệu được truyền vào — không gọi DB, không đọc req.
+#}
+{% macro punchTable(rows, caption) %}
+<div class="punch-block">
+    <div class="punch-caption">{{ caption }} <span class="muted-sm">({{ rows.length }} lượt)</span></div>
+    {% if not rows.length %}
+        <div class="empty">Máy chấm công không ghi nhận lượt quẹt nào.</div>
+    {% else %}
+    <table class="table punch-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Giờ quẹt</th>
+                <th>Loại</th>
+                <th>Máy</th>
+                <th>Số máy</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td class="muted-sm">{{ loop.index }}</td>
+                <td class="mono">{{ r.check_time | clock }}</td>
+                <td>{{ r.check_type | dash }}</td>
+                <td>{{ r.sensor_id | dash }}</td>
+                <td class="mono-sm">{{ r.device_sn | dash }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% if p.error %}
+    <div class="alert alert-error">{{ p.error }}</div>
+{% else %}
+<div class="punch-head">
+    <div class="punch-who">
+        <span class="code">{{ p.employee.employee_code }}</span>
+        <strong>{{ p.employee.full_name or '(chưa có tên)' }}</strong>
+        <span class="muted-sm">{{ p.employee.dept_name | dash }}</span>
+    </div>
+    <div class="punch-when">{{ p.date | dowOf }}, {{ p.date | dstr }}</div>
+</div>
+
+<dl class="punch-facts">
+    <div>
+        <dt>Ca được phân</dt>
+        <dd>
+            {%- if p.cell and p.cell.ban %}{{ p.cell.ban }}
+                {%- if p.shift_def %} · {{ p.shift_def.name }}{% endif %}
+                {%- if p.cell.cross_night %} · ca đêm{% endif %}
+            {%- else %}—{% endif -%}
+        </dd>
+    </div>
+    <div>
+        <dt>Giờ chuẩn của ca</dt>
+        <dd>{{ p.cell.std | hm if p.cell and p.cell.std else '—' }}</dd>
+    </div>
+    <div>
+        <dt>Giờ công tính được</dt>
+        <dd>{{ p.cell.work | hm if p.cell and p.cell.work else '—' }}</dd>
+    </div>
+    <div>
+        <dt>Tăng ca</dt>
+        <dd>{{ p.cell.ot | hm if p.cell and p.cell.ot else '—' }}</dd>
+    </div>
+    <div>
+        <dt>Đi trễ / về sớm</dt>
+        <dd>
+            {%- set marks = [] -%}
+            {%- if p.cell and p.cell.late %}{% set marks = (marks.push('trễ ' + (p.cell.late | hm)), marks) %}{% endif -%}
+            {%- if p.cell and p.cell.early %}{% set marks = (marks.push('sớm ' + (p.cell.early | hm)), marks) %}{% endif -%}
+            {{- marks | join(' · ') if marks.length else '—' -}}
+        </dd>
+    </div>
+    <div>
+        <dt>Đã cắt cho trần tuần</dt>
+        <dd>{{ p.cell.capped | hm if p.cell and p.cell.capped else '—' }}</dd>
+    </div>
+</dl>
+
+{{ punchTable(p.punches, 'Lượt quẹt trong ngày công ' + (p.date | dstr)) }}
+
+{% if p.punches_next.length %}
+    {# Ca đêm: giờ ra nằm ở ngày công hôm sau nên máy gom lượt về work_date hôm sau. #}
+    {{ punchTable(p.punches_next, 'Lượt quẹt thuộc ngày công ' + (p.next_date | dstr) + ' (đuôi ca đêm)') }}
+{% endif %}
+
+<p class="muted-sm punch-note">
+    Số liệu thô từ máy chấm công ZKTime (<code>zk_checkinout</code>). Giờ công ở trên là kết quả
+    đối chiếu các lượt này với khung ca được phân, không phải hiệu số quẹt đầu − quẹt cuối.
+</p>
+{% endif %}

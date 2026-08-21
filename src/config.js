@@ -23,6 +23,18 @@ function defaults() {
             port: 8080,
             per_page: 25,
 
+            // Máy chấm KHÔNG phải máy chấm công — lượt quẹt ở đây không nói lên giờ vào/ra.
+            // 119 là máy chấm cơm: người ca đêm quẹt lúc ăn đêm, nếu tính vào thì giờ vào của
+            // họ thành giờ ăn. Để ở config chứ không nhét thẳng vào SQL: danh sách này thay đổi
+            // theo thực tế nhà máy, không phải hằng số của code.
+            // Ẩn khỏi mọi bảng chấm công những người KHÔNG có lượt quẹt nào kể từ mốc này.
+            // Người có đăng ký máy nhưng chưa từng chấm (hoặc đã ngừng từ lâu) chỉ làm loãng
+            // danh sách: dòng nào cũng trống, kéo theo phân trang và số đếm sai lệch.
+            // Để rỗng = không ẩn ai.
+            punch_since: '2025-01-01',
+
+            ignore_sensor_ids: ['119'],
+
             // Trần giờ làm mỗi tuần, tính cả giờ công lẫn tăng ca. Vượt mức này thì bảng công
             // cắt bớt giờ hiển thị và đánh dấu để bố trí nghỉ bù (thường là cho nghỉ thứ bảy).
             max_week_hours: 66,

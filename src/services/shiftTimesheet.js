@@ -117,7 +117,9 @@ async function fill(state) {
     const uids = state.rows.map((r) => r.zk_userid);
 
     const assignments = await shiftRepo.listAssignments(codes, dateKey(rangeFrom), dateKey(rangeTo));
-    const punches = await attendanceRepo.listDailyByUsers(uids, dateKey(rangeFrom), dateKey(punchTo));
+    const punches = await attendanceRepo.listDailyByUsers(
+        uids, dateKey(rangeFrom), dateKey(punchTo), state.ignore_sensor_ids,
+    );
 
     // Phân ca thường được xếp trọn tháng, còn máy chấm công chỉ có dữ liệu tới hôm nay.
     // Dựng ô cho những ngày chưa tới thì mỗi ngày đó thành một ô "vắng" — tháng đang chạy
@@ -165,6 +167,16 @@ async function fill(state) {
             );
         }
 
+        // Không được phân ca ngày nào -> dựng ô từ THỜI GIAN CÓ MẶT, để trần giờ tuần vẫn áp
+        // được. Không có bước này thì người không có ca làm 92h/tuần vẫn trắng trơn: không cắt,
+        // không đánh dấu (xem presenceCell).
+        if (cells.size === 0) {
+            for (const date of rangeDates) {
+                const cell = shiftService.presenceCell(daily.get(date) || null, minDayMinutes);
+                if (cell) cells.set(date, cell);
+            }
+        }
+
         // Đo tuần vượt trần TRƯỚC khi cắt: đo sau thì tuần nào cũng vừa đúng trần, cột
         // "tuần vượt" và "giờ cắt" sẽ luôn bằng 0 và giấu mất chuyện đã can thiệp.
         const weekly = shiftService.summarizeWeeks(cells, limitMinutes);
@@ -181,7 +193,6 @@ async function fill(state) {
             const done = leftover.get(shiftService.isoWeekKey(shiftService.parseDate(week.from)));
             week.left = done ? done.left : 0;
             week.week_cut = done ? done.week_cut : 0;
-            week.month_cut = done ? done.month_cut : 0;
             week.sat_cut = done ? done.sat_cut : 0;
             week.sat_full = done ? done.sat_full : false;
             week.resolved = week.over && week.left <= 0;
@@ -202,6 +213,14 @@ async function fill(state) {
         // Số liệu cuối dòng chỉ tính các ngày THUỘC KỲ đang xem — ngày mượn của tháng liền kề
         // chỉ để cộng đủ giờ tuần, không được cộng vào công của tháng này.
         const monthCells = new Map([...cells].filter(([date]) => inMonth.has(date)));
+
+        // Người không được phân ca ngày nào trong kỳ (chuyên gia, khối dùng máy chấm riêng) thì
+        // KHÔNG dựng số liệu cuối dòng: một summary toàn số 0 vẫn là "có summary", template sẽ
+        // in '—' và không bao giờ rơi xuống nhánh thời gian có mặt — ô từng ngày có số mà cột
+        // tổng lại trống.
+        if (monthCells.size === 0) {
+            continue;
+        }
 
         const summary = shiftService.summarizeCells(monthCells);
         summary.weeks_over = weekly.over;

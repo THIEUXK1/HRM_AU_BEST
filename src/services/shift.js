@@ -364,12 +364,16 @@ function summarizeWeeks(cells, limitMinutes) {
  * KHÔNG để lại ngày đi làm dở dang: không ngày nào được cắt xuống dưới minDayMinutes. Nửa ngày
  * công lẻ 6h vừa không giống cách bố trí thật, vừa khó đối chiếu khi tính lương. Thứ tự:
  *
- *   1. Gọt TĂNG CA các ngày trong tuần, mỗi ngày chỉ tới mức còn là ngày công đủ dài.
- *   2. Chưa đủ thì mượn TĂNG CA của ngày khác trong kỳ để bù, cũng theo mức trên.
- *   3. Hết đường gọt thì mới cho nghỉ TRỌN thứ bảy — bỏ cả ngày là mất nhiều hơn phần vượt
- *      nên để sau cùng.
+ *   1. Gọt TĂNG CA các ngày trong tuần, chia đều theo tỉ lệ tăng ca của từng ngày (planWeekCut),
+ *      mỗi ngày chỉ tới mức còn là ngày công đủ dài.
+ *   2. Chưa đủ thì cho nghỉ TRỌN thứ bảy — bỏ cả ngày là mất nhiều hơn phần vượt nên để sau.
  *
- * Trong mỗi ngày chỉ cắt TĂNG CA (trừ bước 3 bỏ trọn ngày), không đụng giờ công chuẩn.
+ * Chỉ cắt TRONG CHÍNH tuần vượt. Từng có bước mượn tăng ca của ngày khác trong kỳ, nhưng nó làm
+ * tuần vượt không bao giờ đi tới được bước nghỉ thứ bảy: phần vượt bị trừ sang ngày của tuần
+ * khác nên excess về 0, trong khi 'left' đo trên chính tuần này -> tuần vẫn vượt, vẫn bị tô đỏ
+ * mà thứ bảy thì không được cắt. Bỏ hẳn bước đó (2026-08-20).
+ *
+ * Trong mỗi ngày chỉ cắt TĂNG CA (trừ bước 2 bỏ trọn ngày), không đụng giờ công chuẩn.
  *
  * KHÔNG cắt giờ công chuẩn của T2-T6. Cắt vào đó là sửa lại chuyện người ta có mặt hay không,
  * khác hẳn với việc không tính công cho phần vượt trần.
@@ -377,7 +381,7 @@ function summarizeWeeks(cells, limitMinutes) {
  * Tuần nào cắt hết thứ bảy và tăng ca mà vẫn vượt thì để nguyên phần còn lại — cột "tuần vượt"
  * vẫn đánh dấu, để trường hợp cần người xử lý tay không bị giấu đi.
  *
- * Trả Map(khoá tuần -> { left, week_cut, month_cut, sat_cut, sat_full }) để tầng trên vừa biết
+ * Trả Map(khoá tuần -> { left, week_cut, sat_cut, sat_full }) để tầng trên vừa biết
  * tuần nào còn vượt, vừa mô tả lại đúng việc đã làm thay vì đoán theo công thức.
  */
 function capWeeklyHours(cells, limitMinutes, minDayMinutes = 8 * 60) {
@@ -395,7 +399,6 @@ function capWeeklyHours(cells, limitMinutes, minDayMinutes = 8 * 60) {
         weeks.get(key).push(dateStr);
     }
 
-    // Ngày muộn nhất trước: phần vượt trần là phần làm thêm ở cuối tuần, không phải giờ thứ hai.
     const orderedWeeks = [...weeks.keys()].sort();
 
     for (const key of orderedWeeks) {
@@ -403,36 +406,19 @@ function capWeeklyHours(cells, limitMinutes, minDayMinutes = 8 * 60) {
         let excess = dates.reduce((sum, d) => sum + cells.get(d).work + cells.get(d).ot, 0) - limitMinutes;
         if (excess <= 0) continue;
 
-        const inWeek = new Set(dates);
+        // Ngày muộn nhất trước — chỉ còn dùng cho lượt 2 (tìm thứ bảy) và để phá hoà ở phần lẻ.
         const ordered = [...dates].sort().reverse();
 
-        // Lượt 1: gọt tăng ca các ngày TRONG TUẦN, mỗi ngày chỉ tới mức còn là ngày công đủ dài.
+        // Lượt 1: gọt tăng ca các ngày TRONG TUẦN, chia đều theo tỉ lệ tăng ca của từng ngày.
         let weekCut = 0;
-        for (const dateStr of ordered) {
-            if (excess <= 0) break;
-            const cut = capCell(cells.get(dateStr), Math.min(excess, allowedCut(cells.get(dateStr), minDayMinutes)), false);
+        for (const [dateStr, want] of planWeekCut(cells, dates, excess, minDayMinutes)) {
+            const cut = capCell(cells.get(dateStr), want, false);
             weekCut += cut;
             excess -= cut;
         }
 
-        // Lượt 2: chưa đủ thì mượn TĂNG CA CỦA NGÀY KHÁC TRONG KỲ để bù. Ưu tiên ngày cắt được
-        // nhiều nhất để đụng tới ít ngày nhất.
-        let monthCut = 0;
-        if (excess > 0) {
-            const outside = [...cells.keys()]
-                .filter((d) => !inWeek.has(d))
-                .sort((a, b) => allowedCut(cells.get(b), minDayMinutes) - allowedCut(cells.get(a), minDayMinutes));
-
-            for (const dateStr of outside) {
-                if (excess <= 0) break;
-                const cut = capCell(cells.get(dateStr), Math.min(excess, allowedCut(cells.get(dateStr), minDayMinutes)), false);
-                monthCut += cut;
-                excess -= cut;
-            }
-        }
-
-        // Lượt 3: hết đường gọt tăng ca -> cho nghỉ TRỌN thứ bảy. Chỉ tới bước này mới bỏ cả ngày,
-        // vì bỏ trọn là mất nhiều hơn phần vượt.
+        // Lượt 2: gọt hết mức mà vẫn vượt -> cho nghỉ TRỌN thứ bảy. Chỉ tới bước này mới bỏ cả
+        // ngày, vì bỏ trọn là mất nhiều hơn phần vượt.
         let satCut = 0;
         let satFull = false;
         if (excess > 0) {
@@ -445,20 +431,91 @@ function capWeeklyHours(cells, limitMinutes, minDayMinutes = 8 * 60) {
             }
         }
 
-        // "Còn vượt" phải đo trên CHÍNH tuần đó: giờ mượn của ngày ngoài tuần làm tổng kỳ giảm
-        // đúng phần vượt, nhưng không kéo tuần này xuống dưới trần — nói ngược lại là dối bảng.
+        // Đo lại trên CHÍNH tuần đó sau khi đã cắt: tuần nào cắt hết mức mà vẫn vượt thì phải
+        // còn dấu đỏ để người xử lý tay.
         const weekTotal = dates.reduce((sum, d) => sum + cells.get(d).work + cells.get(d).ot, 0);
 
         left.set(key, {
             left: Math.max(0, weekTotal - limitMinutes),
             week_cut: weekCut,
-            month_cut: monthCut,
             sat_cut: satCut,
             sat_full: satFull,
         });
     }
 
     return left;
+}
+
+/**
+ * Chia phần vượt trần của MỘT tuần cho các ngày, theo tỉ lệ tăng ca của từng ngày.
+ *
+ * Trước đây vét cạn từ ngày muộn nhất trở về: chủ nhật và thứ bảy bị gọt sạch tăng ca trong khi
+ * thứ hai đến thứ tư còn nguyên — nhìn bảng là thấy ngay chỗ can thiệp. Chia theo tỉ lệ thì mỗi
+ * ngày cùng mất khoảng chừng ấy phần trăm tăng ca của chính nó, đường giờ giữ nguyên hình dáng.
+ *
+ * Ngày nào phần chia vượt sức chứa (cắt thêm là thành ngày công dở dang) thì chốt ở kịch trần rồi
+ * rời vòng chia, phần thiếu chia lại cho các ngày còn dư — lặp tới khi không ai tràn nữa.
+ *
+ * Không làm tròn: chia đúng từng phút, phần lẻ dồn theo dư số lớn nhất, hoà thì ưu tiên ngày muộn
+ * hơn (phần vượt trần vốn là phần làm thêm ở cuối tuần).
+ *
+ * Trả Map(ngày -> số phút cắt), chỉ gồm ngày có cắt. KHÔNG sửa cells.
+ */
+function planWeekCut(cells, dates, excess, minDayMinutes) {
+    const plan = new Map();
+
+    // Sức chứa từng ngày: cắt tới đây là hết mức mà ngày vẫn còn là ngày công đủ dài.
+    const room = new Map();
+    for (const dateStr of dates) {
+        const allowed = allowedCut(cells.get(dateStr), minDayMinutes);
+        if (allowed > 0) room.set(dateStr, allowed);
+    }
+
+    let remain = excess;
+
+    while (remain > 0 && room.size > 0) {
+        const totalOt = [...room.keys()].reduce((sum, d) => sum + cells.get(d).ot, 0);
+        if (totalOt <= 0) break;
+
+        const share = (d) => (remain * cells.get(d).ot) / totalOt;
+
+        // Vòng chốt: những ngày không gánh nổi phần chia của mình.
+        const spilled = [...room.keys()].filter((d) => share(d) >= room.get(d));
+        if (spilled.length > 0) {
+            for (const d of spilled) {
+                plan.set(d, (plan.get(d) || 0) + room.get(d));
+                remain -= room.get(d);
+                room.delete(d);
+            }
+            continue;
+        }
+
+        // Không ai tràn -> chia trọn phần còn lại ngay trong vòng này.
+        const parts = new Map();
+        for (const d of room.keys()) {
+            parts.set(d, Math.floor(share(d)));
+        }
+
+        let rest = remain - [...parts.values()].reduce((sum, m) => sum + m, 0);
+        const byRemainder = [...room.keys()].sort((a, b) => {
+            const diff = (share(b) % 1) - (share(a) % 1);
+            return diff !== 0 ? diff : (a < b ? 1 : -1);
+        });
+
+        for (const d of byRemainder) {
+            if (rest <= 0) break;
+            parts.set(d, parts.get(d) + 1);
+            rest--;
+        }
+
+        for (const [d, minutes] of parts) {
+            if (minutes > 0) plan.set(d, (plan.get(d) || 0) + minutes);
+        }
+
+        remain = rest;
+    }
+
+    return plan;
 }
 
 /**
@@ -496,6 +553,34 @@ function capCell(cell, want, includeWork) {
     return cut;
 }
 
+/**
+ * Ô công dựng từ THỜI GIAN CÓ MẶT, cho người không được phân ca ngày nào trong kỳ.
+ *
+ * Không có ca thì không biết đâu là giờ chuẩn đâu là tăng ca, nhưng vẫn phải áp được trần giờ
+ * tuần — nếu không, người làm 92h/tuần mà không có ca sẽ không bị cắt và cũng không bị đánh dấu
+ * (đã xảy ra: 7040 HUANG FENG HUA, kỳ 08/2026, 92,2h và 88,8h hai tuần liền).
+ *
+ * Quy ước: mỗi ngày coi minDayMinutes đầu là giờ công, phần dư là tăng ca — đúng thứ tự mà
+ * capWeeklyHours gọt (tăng ca trước, không đụng giờ công). Đây là ƯỚC LƯỢNG, vì thời gian có
+ * mặt còn gồm cả nghỉ giữa ca; status 'noshift' để view nói rõ điều đó.
+ *
+ * Trả null khi ngày đó không đủ căn cứ tính giờ (không quẹt, hoặc chỉ 1 lượt).
+ */
+function presenceCell(punch, minDayMinutes) {
+    if (!punch || punch.punch_count < 2 || !punch.work_minutes) return null;
+
+    const cell = emptyCell();
+    const total = Number(punch.work_minutes);
+
+    cell.status = 'noshift';
+    cell.work = Math.min(total, minDayMinutes);
+    cell.ot = Math.max(0, total - cell.work);
+    cell.in = punch.first_in;
+    cell.out = punch.last_out;
+
+    return cell;
+}
+
 /** Cộng dồn các ô trong tháng của một người thành số liệu cuối dòng. */
 function summarizeCells(cells) {
     const summary = {
@@ -507,6 +592,10 @@ function summarizeCells(cells) {
         minutes_work: 0,
         minutes_late: 0,
         minutes_ot: 0,
+        // Công + tăng ca. Đây mới là con số trần giờ tuần đang đo, nên cũng là con số phải hiện
+        // ở cuối dòng: cắt trần gần như chỉ trừ vào tăng ca, in riêng minutes_work thì bật hay
+        // tắt chuẩn hoá đều ra một số y hệt, trông như phép cắt không làm gì.
+        minutes_total: 0,
         weeks_over: 0,
         weeks_unresolved: 0,
         minutes_cut: 0,
@@ -523,6 +612,7 @@ function summarizeCells(cells) {
         summary.minutes_work += cell.work;
         summary.minutes_late += cell.late;
         summary.minutes_ot += cell.ot;
+        summary.minutes_total += cell.work + cell.ot;
     }
 
     return summary;
@@ -568,6 +658,7 @@ function hoursLabel(def) {
 
 module.exports = {
     computeCell,
+    presenceCell,
     summarizeWeeks,
     capWeeklyHours,
     summarizeCells,

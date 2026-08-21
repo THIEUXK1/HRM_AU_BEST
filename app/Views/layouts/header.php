@@ -63,7 +63,7 @@ if (localStorage.getItem('sidebarCollapsed') === '1') {
 
         <div class="sidebar-foot">
             <?php /* Lựa chọn của cả hệ thống (lưu trong cookie 'norm'), không phải bộ lọc của một trang. */ ?>
-            <label class="switch switch-dark" title="Bật: mọi bảng công hiện số ĐÃ CẮT cho khỏi vượt trần <?= $weekLimitHours ?> h/tuần — gọt tăng ca trước, hết đường mới cho nghỉ trọn thứ bảy. Tắt: hiện giờ thực tế đã làm.">
+            <label class="switch switch-dark" title="Bật: mọi bảng công hiện số ĐÃ CẮT cho khỏi vượt trần <?= $weekLimitHours ?> h/tuần — gọt tăng ca chia đều theo tỉ lệ từng ngày, hết đường mới cho nghỉ trọn thứ bảy. Tắt: hiện giờ thực tế đã làm.">
                 <input type="checkbox" data-norm-switch<?= $normalize ? ' checked' : '' ?>>
                 <span>Chuẩn hoá <?= $weekLimitHours ?>h/tuần</span>
             </label>

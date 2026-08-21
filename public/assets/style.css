@@ -518,3 +518,55 @@ body.page-auth {
 .ss-item.is-selected { font-weight: 600; }
 .ss-item.is-active { background: #eff4ff; color: #1d4fd7; }
 .ss-empty { padding: 10px 9px; font-size: 13px; color: #9ca3af; }
+
+/* ---------- Hộp thoại lượt quẹt thẻ (bảng công tháng + bảng công theo ngày) ---------- */
+
+/* Ô của lưới ấn được: đổi con trỏ để thấy là bấm được, không thêm màu kẻo lẫn với các
+   trạng thái công vốn đã dùng hết bảng màu. */
+.ts-table td.ts-day,
+.dg-table td.dg-cell { cursor: pointer; }
+
+.modal { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; }
+.modal[hidden] { display: none; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
+.modal-box {
+    position: relative; z-index: 1;
+    width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 64px);
+    display: flex; flex-direction: column;
+    background: #fff; border-radius: 10px; box-shadow: 0 18px 48px rgba(15, 23, 42, .28);
+}
+.modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; border-bottom: 1px solid #eef1f5;
+}
+.modal-head h2 { margin: 0; font-size: 16px; }
+.modal-x {
+    border: 0; background: none; font-size: 22px; line-height: 1; color: #64748b;
+    cursor: pointer; padding: 0 4px;
+}
+.modal-x:hover { color: #0f172a; }
+/* Chỉ phần thân cuộn, để tiêu đề và nút đóng luôn trong khung nhìn. */
+.modal-body { padding: 16px 18px; overflow-y: auto; }
+body.has-modal { overflow: hidden; }
+
+.punch-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.punch-who { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.punch-when { color: #475569; font-size: 13px; }
+
+.punch-facts {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px;
+    margin: 14px 0 6px; padding: 12px 14px; background: #f8fafc; border-radius: 8px;
+}
+.punch-facts dt { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #64748b; }
+.punch-facts dd { margin: 2px 0 0; font-size: 14px; color: #0f172a; }
+
+.punch-block { margin-top: 16px; }
+.punch-caption { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
+.punch-table th, .punch-table td { padding: 6px 10px; font-size: 13px; }
+.punch-table td.mono { font-family: Consolas, "Courier New", monospace; }
+.punch-note { margin-top: 14px; text-transform: none; letter-spacing: 0; line-height: 1.5; }
+
+/* Ô của người KHÔNG có phân ca: số là thời gian có mặt, không phải giờ công theo ca.
+   Dùng chữ nghiêng nhạt để phân biệt mà không chiếm thêm một màu nền nào của bảng. */
+.ts-table td.ts-noshift { color: #64748b; font-style: italic; }
+.ts-key.ts-noshift      { color: #64748b; font-style: italic; }

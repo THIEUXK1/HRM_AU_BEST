@@ -76,7 +76,8 @@ declare(strict_types=1);
             <?php else: ?>
                 Đang tắt chuẩn hoá — bảng công hiện giờ thực tế, đây là phần <strong>SẼ bị cắt</strong> nếu bật.
             <?php endif; ?>
-            Thứ tự cắt: gọt tăng ca trước, hết đường mới cho nghỉ trọn thứ bảy.
+            Thứ tự cắt: gọt tăng ca, chia đều theo tỉ lệ tăng ca của từng ngày trong tuần;
+            hết đường mới cho nghỉ trọn thứ bảy.
         </span>
     </div>
 </div>

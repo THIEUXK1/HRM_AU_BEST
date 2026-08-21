@@ -45,6 +45,20 @@ $tsShift = static function (array $s) use ($shiftLegend, $normalize): array {
     }
 
     switch ($s['status']) {
+        // Không có phân ca: ô là THỜI GIAN CÓ MẶT, nên in tổng công + tăng ca chứ không tách
+        // hai phần — phép tách 8h/phần dư chỉ để cắt trần tuần, không phải số liệu thật.
+        case 'noshift':
+            return [
+                'txt'   => hoursShort((int) $s['work'] + (int) $s['ot']),
+                'st'    => 'ts-noshift',
+                // 'có mặt' phải cộng lại phần đã cắt: sau khi cắt, work+ot là số HIỂN THỊ, nói
+                // đó là thời gian có mặt thì mâu thuẫn ngay với cặp giờ vào/ra in cùng dòng.
+                'title' => 'vào ' . date('H:i', (int) $s['in']) . ' · ra ' . date('H:i', (int) $s['out'])
+                         . ' · có mặt ' . hm((int) $s['work'] + (int) $s['ot'] + (int) ($s['capped'] ?? 0))
+                         . ' · KHÔNG CÓ PHÂN CA, số này là thời gian có mặt (gồm cả nghỉ giữa ca)'
+                         . (($s['capped'] ?? 0) > 0 ? ' · ĐÃ CẮT ' . hm((int) $s['capped']) . ' cho khỏi vượt trần tuần' : ''),
+            ];
+
         case 'late':
             return ['txt' => hoursShort($s['work']), 'st' => 'ts-late',
                     'title' => $note . ' · ĐI TRỄ ' . hm($s['late'])];
@@ -186,7 +200,7 @@ $tsShift = static function (array $s) use ($shiftLegend, $normalize): array {
                 <?php endforeach; ?>
                 <th class="ts-total ts-total-days"
                     title="<?= $normalize ? 'Số ngày công, ĐÃ TRỪ ngày cho nghỉ bù' : 'Số ngày có chấm công' ?>"><?= sortLink('days_present', 'Ngày', $filters) ?></th>
-                <th class="ts-total ts-total-hours" title="<?= $hasShift ? 'Giờ công tính theo ca' : 'Thời gian có mặt' ?>">
+                <th class="ts-total ts-total-hours" title="<?= $hasShift ? 'Giờ công tính theo ca, ĐÃ CỘNG tăng ca — cùng con số mà trần giờ tuần đo' : 'Thời gian có mặt' ?>">
                     <?= $hasShift ? 'Giờ công' : sortLink('total_minutes', 'Giờ', $filters) ?>
                 </th>
             </tr>
@@ -245,7 +259,7 @@ $tsShift = static function (array $s) use ($shiftLegend, $normalize): array {
                             $title .= ' · TUẦN VƯỢT ' . (int) $weekLimitHours . 'H';
                         }
                         ?>
-                        <td class="<?= $classes ?>"<?= $title ? ' title="' . e($title) . '"' : '' ?>><?= e($txt) ?></td>
+                        <td class="<?= $classes ?>"<?= $title ? ' title="' . e($title) . '"' : '' ?> data-punch-cell data-code="<?= e($r['employee_code']) ?>" data-date="<?= e($dy['date']) ?>"><?= e($txt) ?></td>
                     <?php endforeach; ?>
 
                     <?php /* Chuẩn hoá: ngày cho nghỉ bù không còn là ngày công nên phải trừ ra. */ ?>
@@ -253,7 +267,7 @@ $tsShift = static function (array $s) use ($shiftLegend, $normalize): array {
                     <td class="ts-total ts-total-days"><?= $daysPresent > 0 ? $daysPresent : '—' ?></td>
                     <td class="ts-total ts-total-hours">
                         <?= $sum !== null
-                                ? (hoursShort($sum['minutes_work']) ?: '—')
+                                ? (hoursShort($sum['minutes_total']) ?: '—')
                                 : ($r['total_minutes'] !== null ? hoursShort((int) $r['total_minutes']) : '—') ?>
                     </td>
                 </tr>

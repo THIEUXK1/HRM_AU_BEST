@@ -33,6 +33,8 @@ function resolveAttendanceListing(array $get): array
         'dir'     => (string) ($get['dir'] ?? 'asc'),
         'month'   => $month,
         'vn_only' => ($get['scope'] ?? 'vn') === 'vn',
+        // Ẩn người không còn chấm công từ mốc này — xem app.punch_since ở config.
+        'punch_since' => $GLOBALS['config']['app']['punch_since'] ?? '',
     ];
 
     $code = trim((string) ($get['code'] ?? ''));
@@ -71,7 +73,7 @@ function resolveAttendanceListing(array $get): array
         if ($code !== '') {
             // --- Chế độ chi tiết một người ---
             $emp   = findEmployeeBrief($code);
-            $daily = $emp ? listAttendanceDaily($code, $from, $to) : [];
+            $daily = $emp ? listAttendanceDaily($code, $from, $to, $GLOBALS['config']['app']['ignore_sensor_ids'] ?? []) : [];
 
             $minutes = array_sum(array_map(
                 static fn($r) => (int) ($r['work_minutes'] ?? 0),
@@ -90,7 +92,7 @@ function resolveAttendanceListing(array $get): array
             }
             $pages = max(1, (int) ceil($total / $perPage));
             $page  = min($page, $pages);
-            $rows  = listAttendanceEmployees($filters, $from, $to, $page, $perPage);
+            $rows  = listAttendanceEmployees($filters, $from, $to, $page, $perPage, $GLOBALS['config']['app']['ignore_sensor_ids'] ?? []);
         }
 
         $depts = listAttendanceDepartments($filters);
@@ -162,7 +164,8 @@ function resolveTimesheetListing(array $get): array
             $state['grid'] = listTimesheetDaily(
                 array_column($state['rows'], 'zk_userid'),
                 $state['from'],
-                $state['to']
+                $state['to'],
+                $GLOBALS['config']['app']['ignore_sensor_ids'] ?? []
             );
         } catch (Throwable $ex) {
             $state['error'] = $ex->getMessage();

@@ -96,7 +96,7 @@
                 <th colspan="{{ s.days.length }}" class="dg-head-calendar">LỊCH THÁNG {{ s.month }}</th>
                 <th rowspan="2" class="dg-head-summary dg-sum-1"
                     title="{% if s.normalize %}Số ngày công, ĐÃ TRỪ ngày cho nghỉ bù{% else %}Số ngày có chấm công{% endif %}">{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'days_present', 'Công') }}</th>
-                <th rowspan="2" class="dg-head-summary dg-sum-2" title="{{ 'Giờ công tính theo ca' if s.has_shift else 'Thời gian có mặt' }}">
+                <th rowspan="2" class="dg-head-summary dg-sum-2" title="{{ 'Giờ công tính theo ca, ĐÃ CỘNG tăng ca — cùng con số mà trần giờ tuần đo' if s.has_shift else 'Thời gian có mặt' }}">
                     {% if s.has_shift %}Giờ công{% else %}{{ sortLink(args, page_path, s.filters.sort, s.filters.dir, 'total_minutes', 'Giờ') }}{% endif %}
                 </th>
                 <th rowspan="2" class="dg-head-summary dg-sum-3" title="Số ngày đi trễ">Trễ</th>
@@ -137,14 +137,14 @@
                         {% set title = (day.date | dstr) + ' · ' + c.title %}
                         {% if isOver %}{% set title = title + ' · TUẦN VƯỢT ' + s.week_limit_hours + 'H' %}{% endif %}
                         {% if isOver and isSat %}{% set title = title + ' — ứng viên cho nghỉ bù' %}{% endif %}
-                        <td class="{{ classes }}" title="{{ title }}">{{ c.text }}</td>
+                        <td class="{{ classes }}" title="{{ title }}" data-punch-cell data-code="{{ r.employee_code }}" data-date="{{ day.date }}">{{ c.text }}</td>
                     {% endfor %}
 
                     {# Chuẩn hoá: ngày cho nghỉ bù không còn là ngày công nên phải trừ ra. #}
                     {% set daysPresent = r.days_present - (sum.days_comp_off if s.normalize and sum else 0) %}
                     <td class="dg-sum dg-sum-1">{{ daysPresent if daysPresent > 0 else '—' }}</td>
                     <td class="dg-sum dg-sum-2">
-                        {%- if sum %}{{ (sum.minutes_work | hoursShort) or '—' }}
+                        {%- if sum %}{{ (sum.minutes_total | hoursShort) or '—' }}
                         {%- elif r.total_minutes %}{{ r.total_minutes | hoursShort }}
                         {%- else %}—{% endif -%}
                     </td>

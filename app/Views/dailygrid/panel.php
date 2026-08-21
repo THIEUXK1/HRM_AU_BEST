@@ -46,7 +46,7 @@ $cellPlain = static function (?array $cell, bool $isWeekend): array {
  * Nhãn ngắn lấy từ $shiftLegend (service đã bảo đảm không hai ca nào trùng nhãn), còn các ký hiệu
  * KHÔNG phải mã ca đều dùng glyph không phải chữ cái để không đụng mã ca nào.
  */
-$cellShift = static function (array $s) use ($shiftLegend, $normalize): array {
+$cellShift = static function (array $s, bool $isWeekend = false) use ($shiftLegend, $normalize): array {
     $ban  = $s['ban'];
     $sym  = $ban !== '' ? ($shiftLegend[$ban]['short'] ?? mb_substr($ban, 0, 2)) : '—';
     $note = 'Ca ' . ($ban ?: '?');
@@ -85,6 +85,17 @@ $cellShift = static function (array $s) use ($shiftLegend, $normalize): array {
     }
 
     switch ($s['status']) {
+        // Không có phân ca -> giữ ký hiệu '✓' như ô không-có-ca vẫn dùng, chỉ nói rõ ở tooltip.
+        case 'noshift':
+            return [
+                'sym'   => '✓',
+                'st'    => $isWeekend ? 'work-weekend' : 'work',
+                'title' => 'Vào ' . date('H:i', (int) $s['in']) . ' · ra ' . date('H:i', (int) $s['out'])
+                         . ' · có mặt ' . hm((int) $s['work'] + (int) $s['ot'] + (int) ($s['capped'] ?? 0))
+                         . ' · KHÔNG CÓ PHÂN CA, số này là thời gian có mặt (gồm cả nghỉ giữa ca)'
+                         . (($s['capped'] ?? 0) > 0 ? ' · đã cắt ' . hm((int) $s['capped']) . ' cho khỏi vượt trần tuần' : ''),
+            ];
+
         case 'untracked':
             return ['sym' => '·', 'st' => 'unknown',
                     'title' => $note . ' · cả kỳ không có lượt quẹt nào trên máy ZKTime — nhiều khả năng'
@@ -226,7 +237,7 @@ $cellShift = static function (array $s) use ($shiftLegend, $normalize): array {
                 </th>
                 <th rowspan="2" class="dg-head-summary dg-sum-1"
                     title="<?= $normalize ? 'Số ngày công, ĐÃ TRỪ ngày cho nghỉ bù' : 'Số ngày có chấm công' ?>"><?= sortLink('days_present', 'Công', $filters) ?></th>
-                <th rowspan="2" class="dg-head-summary dg-sum-2" title="<?= $hasShift ? 'Giờ công tính theo ca' : 'Thời gian có mặt' ?>">
+                <th rowspan="2" class="dg-head-summary dg-sum-2" title="<?= $hasShift ? 'Giờ công tính theo ca, ĐÃ CỘNG tăng ca — cùng con số mà trần giờ tuần đo' : 'Thời gian có mặt' ?>">
                     <?= $hasShift ? 'Giờ công' : sortLink('total_minutes', 'Giờ', $filters) ?>
                 </th>
                 <th rowspan="2" class="dg-head-summary dg-sum-3" title="Số ngày đi trễ">Trễ</th>
@@ -273,7 +284,7 @@ $cellShift = static function (array $s) use ($shiftLegend, $normalize): array {
                         <?php
                         $punch = $byDate[$dy['date']] ?? null;
                         $c = isset($shifted[$dy['date']])
-                            ? $cellShift($shifted[$dy['date']])
+                            ? $cellShift($shifted[$dy['date']], (bool) $dy['is_weekend'])
                             : $cellPlain($punch, $dy['is_weekend']);
 
                         $isOver = isset($overDates[$dy['date']]);
@@ -285,7 +296,7 @@ $cellShift = static function (array $s) use ($shiftLegend, $normalize): array {
                         ?>
                         <td class="<?= $cls ?>" title="<?= e(d($dy['date']) . ' · ' . $c['title']
                             . ($isOver ? ' · TUẦN VƯỢT ' . (int) $weekLimitHours . 'H' : '')
-                            . ($isOver && $isSat ? ' — ứng viên cho nghỉ bù' : '')) ?>"><?= e($c['sym']) ?></td>
+                            . ($isOver && $isSat ? ' — ứng viên cho nghỉ bù' : '')) ?>" data-punch-cell data-code="<?= e($r['employee_code']) ?>" data-date="<?= e($dy['date']) ?>"><?= e($c['sym']) ?></td>
                     <?php endforeach; ?>
 
                     <?php /* Chuẩn hoá: ngày cho nghỉ bù không còn là ngày công nên phải trừ ra. */ ?>
@@ -293,7 +304,7 @@ $cellShift = static function (array $s) use ($shiftLegend, $normalize): array {
                     <td class="dg-sum dg-sum-1"><?= $daysPresent > 0 ? $daysPresent : '—' ?></td>
                     <td class="dg-sum dg-sum-2">
                         <?= $sum !== null
-                                ? (hoursShort($sum['minutes_work']) ?: '—')
+                                ? (hoursShort($sum['minutes_total']) ?: '—')
                                 : ($r['total_minutes'] !== null ? hoursShort((int) $r['total_minutes']) : '—') ?>
                     </td>
                     <td class="dg-sum dg-sum-3 dg-sum-warn"><?= $sum !== null ? ($sum['days_late'] ?: '—') : '—' ?></td>
