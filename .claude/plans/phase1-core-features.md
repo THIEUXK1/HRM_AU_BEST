@@ -1,4 +1,4 @@
-# Phase 1 — Tính năng cốt lõi
+﻿# Phase 1 — Tính năng cốt lõi
 
 **Trạng thái: ✅ Xong phần chính.** 4 trang đã chạy. Phần còn lại liệt kê ở mục 6.
 
@@ -12,19 +12,18 @@
 
 Toàn trang bọc trong `try/catch` — mất kết nối DB thì hiện `alert-error`, không trắng trang.
 
-## 2. Danh sách nhân viên — `/employees` + `/employees/data`
+## 2. Danh sách nhân viên — `employees.php` + `employees_data.php`
 
-Đây là trang phức tạp nhất. **Kiến trúc dùng chung giữa render đầy đủ và AJAX:**
+Đây là trang phức tạp nhất. **Chỉ một đường sinh HTML, dùng chung giữa trang và AJAX:**
 
 ```
-GET /employees        → render('employees/index')  ─┐
-                                                    ├─ cùng gọi → employees.resolve(req, res, cfg)
-GET /employees/data   → panelJson(...) trả JSON    ─┘            [src/services/employees.js]
-                                                                             ↓
-                                        cùng render → src/templates/employees/panel.njk  (fragment HTML)
+employees.php        → view('employees/index')   chỉ in vỏ panel rỗng, KHÔNG gọi service
+employees_data.php   → resolveEmployeesListing($_GET)   [app/Services/EmployeesQueryService.php]
+                            ↓
+                       renderToString('employees/panel', $data) → JSON { html, total, page, ... }
 
-src/templates/employees/index.njk  in trạng thái ban đầu ra data-is-manual / data-per-page
-public/assets/employees.js         đọc dataset, điều khiển toàn bộ AJAX (JS tĩnh, không nhúng biến server)
+app/Views/employees/index.php  in trạng thái ban đầu ra data-is-manual / data-per-page
+public/assets/list-view.js     đọc dataset, điều khiển toàn bộ AJAX (JS tĩnh, không nhúng biến server)
 ```
 
 ### 2.1 Bộ lọc
@@ -36,13 +35,13 @@ public/assets/employees.js         đọc dataset, điều khiển toàn bộ AJ
 | `dept` | Lọc 1 phòng ban (dropdown đổ theo phạm vi đang chọn) | tất cả |
 | `status` | `active` / `inactive` / `all` | `active` |
 | `scope` | `vn` (chỉ 3 pháp nhân VN) / `all` (toàn tập đoàn) | `vn` |
-| `sort` + `dir` | Cột sắp xếp — **chỉ nhận cột có trong whitelist `SORTABLE`** | `employee_code asc` |
+| `sort` + `dir` | Cột sắp xếp — **chỉ nhận cột có trong whitelist `SORTABLE`** | `employee_code desc` |
 | `page` | Trang hiện tại | 1 |
 | `pp` | Số dòng/trang: `''` = tự động, số, hoặc `all` | tự động |
 
 ### 2.2 Hành vi bắt buộc (đã chốt, không được làm mất khi sửa)
 
-- **Không full page reload.** Mọi thao tác đi qua `fetch('/employees/data?…')`.
+- **Không full page reload.** Mọi thao tác đi qua `fetch('employees_data.php?…')`.
 - **Event delegation trên `document`** — listener phải sống sót qua các lần thay `innerHTML`.
 - **URL luôn đồng bộ** bằng `history.pushState`; `popstate` xử lý nút Back/Forward.
 - **Fallback:** `fetch` lỗi → `location.href` điều hướng thật, không để kẹt trang.
@@ -59,7 +58,7 @@ Chỉ khối bảng cuộn nội bộ — filter và pager luôn nằm trong khu
 
 ## 3. Chi tiết nhân viên — `/employee?code=`
 
-Tra theo `?code=`, gọi `findEmployee()` (`SELECT *`). Template `employees/show.njk` in 19 trường
+Tra theo `?code=`, gọi `findEmployee()` (`SELECT *`). View `employees/show.php` in 19 trường
 qua macro `detailRow()`. Không tìm thấy → hiện thông báo, không lỗi 500.
 
 ## 4. Log đồng bộ — `/sync-logs`

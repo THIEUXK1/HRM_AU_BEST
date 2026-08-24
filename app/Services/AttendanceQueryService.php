@@ -30,7 +30,8 @@ function resolveAttendanceListing(array $get): array
         'ltd'     => (string) ($get['ltd'] ?? ''),
         'status'  => (string) ($get['status'] ?? 'active'),
         'sort'    => (string) ($get['sort'] ?? 'employee_code'),
-        'dir'     => (string) ($get['dir'] ?? 'asc'),
+        // Mặc định đảo ngược danh sách: bản ghi cuối (mã lớn nhất) lên đầu.
+        'dir'     => (string) ($get['dir'] ?? 'desc'),
         'month'   => $month,
         'vn_only' => ($get['scope'] ?? 'vn') === 'vn',
         // Ẩn người không còn chấm công từ mốc này — xem app.punch_since ở config.

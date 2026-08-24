@@ -102,7 +102,8 @@ function listAccessLogs(array $f, int $page, int $perPage): array
     // Chỉ thêm cột phụ khi khác cột chính — SQL Server cấm lặp cột trong ORDER BY.
     $orderBy = "{$sortKey} {$dir}";
     if ($sortKey !== 'id') {
-        $orderBy .= ', id DESC';
+        // Cột phụ đi cùng chiều cột chính, nếu không phần trùng giá trị sẽ không được đảo.
+        $orderBy .= ", id {$dir}";
     }
 
     // $sortKey/$dir lấy từ whitelist, $offset/$perPage đã ép (int) -> an toàn khi nội suy.

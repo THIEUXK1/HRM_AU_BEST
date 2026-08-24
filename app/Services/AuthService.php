@@ -27,6 +27,19 @@ function authStart(): void
     $cfg = $GLOBALS['config']['auth'];
 
     session_name($cfg['session_name']);
+
+    // Bản Node cũ dùng CHUNG tên cookie này, nhưng giá trị là chuỗi đã ký của express-session
+    // ("s%3A<id>.<chữ ký>") — chứa ký tự PHP không nhận làm session id, nên session_start() đổ
+    // warning ra giữa HTML và không đọc được phiên. Trình duyệt nào còn cookie cũ thì bỏ đi.
+    $name = session_name();
+    if (isset($_COOKIE[$name]) && preg_match('/^[A-Za-z0-9,\-]{1,128}$/', $_COOKIE[$name]) !== 1) {
+        unset($_COOKIE[$name]);
+        setcookie($name, '', ['expires' => time() - 3600, 'path' => '/']);
+    }
+
+    // Chỉ nhận session id do chính PHP sinh ra — id lạ bị thay bằng id mới thay vì được tin dùng.
+    ini_set('session.use_strict_mode', '1');
+
     session_set_cookie_params([
         // Cookie hạn dài, gia hạn lại sau mỗi lần truy cập -> còn dùng là còn đăng nhập, kể cả
         // sau khi đóng trình duyệt. Hạn 0 (hết phiên trình duyệt) bắt đăng nhập lại mỗi sáng.

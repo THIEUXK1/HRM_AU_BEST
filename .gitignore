@@ -4,8 +4,5 @@ config/config.local.json
 # Dữ liệu chạy máy: khoá ký cookie + phiên đăng nhập đang mở
 /storage/
 
-# Phụ thuộc của Node
-/node_modules/
-
 *.log
 .DS_Store

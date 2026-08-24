@@ -89,7 +89,8 @@ if (is_file($localJson)) {
             continue;
         }
         // Gõ sai tên khoá thì báo lỗi ngay còn hơn im lặng bỏ qua rồi chạy sai cấu hình.
-        // Khoá 'port'/'secret_key' là của riêng bản Node nên bỏ qua, không coi là gõ sai.
+        // 'port'/'secret_key' là di sản của bản Node đã gỡ, còn sót trong config.local.json của
+        // máy dev -> bỏ qua chứ không coi là gõ sai, khỏi bắt mọi máy phải sửa file local.
         $unknown = array_diff(
             array_keys($raw[$section]),
             array_keys($config[$section]),

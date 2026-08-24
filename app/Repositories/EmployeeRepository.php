@@ -84,7 +84,8 @@ function listEmployees(array $f, int $page, int $perPage): array
     // Chỉ thêm cột phụ khi khác cột chính — SQL Server cấm lặp cột trong ORDER BY.
     $orderBy = "{$sortKey} {$dir}";
     if ($sortKey !== 'employee_code') {
-        $orderBy .= ', employee_code ASC';
+        // Cột phụ đi cùng chiều cột chính, nếu không phần trùng giá trị sẽ không được đảo.
+        $orderBy .= ", employee_code {$dir}";
     }
 
     // $sortKey/$dir lấy từ whitelist, $offset/$perPage ép kiểu int -> an toàn khi nội suy.

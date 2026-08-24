@@ -175,3 +175,27 @@ function sortLink(string $key, string $label, array $f): string
     return '<a href="' . e(qs(['sort' => $key, 'dir' => $nextDir, 'page' => 1])) . '">'
          . e($label) . $arrow . '</a>';
 }
+
+/**
+ * Công tắc "chuẩn hoá trần giờ tuần" có đang bật không.
+ *
+ * Công tắc nằm ở layout nên là lựa chọn của cả hệ thống, không của riêng trang: giữ trong cookie
+ * giống 'pp', mọi trang và mọi endpoint AJAX đọc cùng một chỗ. Chưa từng chọn thì theo mặc định
+ * ở config — vì vậy phải ghi cookie '0' khi TẮT, xoá cookie sẽ quay về mặc định (đang là bật).
+ *
+ * Nằm ở helper chứ không ở ShiftTimesheetService vì layouts/header.php in công tắc này trên MỌI
+ * trang, kể cả trang không nạp service bảng công.
+ */
+function isNormalized(): bool
+{
+    $saved = $_COOKIE['norm'] ?? null;
+
+    if ($saved === '1') {
+        return true;
+    }
+    if ($saved === '0') {
+        return false;
+    }
+
+    return (bool) ($GLOBALS['config']['app']['normalize_default'] ?? true);
+}

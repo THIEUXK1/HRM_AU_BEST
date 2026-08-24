@@ -3,7 +3,7 @@
 > **Cách dùng:** cập nhật file này ở **cuối mỗi phiên làm việc**. Đây là nơi đọc đầu tiên khi
 > bắt đầu phiên mới để biết đang dở việc gì. Giữ ngắn — việc đã xong lâu thì gộp thành 1 dòng.
 
-**Cập nhật lần cuối:** 2026-08-18
+**Cập nhật lần cuối:** 2026-08-23
 
 ---
 
@@ -11,26 +11,28 @@
 
 | Mục | Nội dung |
 |---|---|
-| **Phase hiện tại** | **Đã chốt Node.js là bản duy nhất** — xem [`rules/js-architecture.md`](../rules/js-architecture.md) |
-| **Task đang mở** | Không có. Bản PHP và Go đã gỡ khỏi repo ngày 2026-08-18; tài liệu `.claude/rules/` đã viết lại theo Node |
-| **Việc tiếp theo đề xuất** | Dùng bản Node vài ngày để bắt lỗi vận hành. Sau đó quay lại các blocker còn mở (B1 đổi mật khẩu `sa`, B5 UI quản trị tài khoản, B8 thiếu định nghĩa 6 mã ca) |
+| **Phase hiện tại** | **Đã chốt PHP là bản duy nhất** — xem [`rules/php-architecture.md`](../rules/php-architecture.md) |
+| **Task đang mở** | Không có. Bản Node.js gỡ khỏi repo ngày 2026-08-23 (Go gỡ 2026-08-18); tài liệu `.claude/rules/` đã viết lại theo PHP |
+| **Việc tiếp theo đề xuất** | Dùng bản PHP vài ngày để bắt lỗi vận hành. Sau đó quay lại các blocker còn mở (B1 đổi mật khẩu `sa`, B5 UI quản trị tài khoản, B8 thiếu định nghĩa 6 mã ca) |
 | **Lưu ý khi sửa bảng công** | Ba chỗ dễ hỏng nhất khi đụng vào: `calendarSource()` (đếm dòng, có nguồn dự phòng), `normalizeDaytype()` (2025 ghi `V1`, 2026 ghi `1`), và mốc chặn `punchDateRange()` |
 
 ## 1b. Chỉ còn một bản
 
-Trước 2026-08-18 repo có ba bản song song (PHP / Go / Node). Nay chỉ còn **Node.js** —
-`npm start`, cổng 8080. Bản PHP và Go đã bị gỡ; tra lại code cũ thì xem lịch sử git,
-commit `6ac59a4` là commit cuối còn đủ cả ba.
+Repo từng có ba bản song song (PHP / Go / Node). Nay chỉ còn **PHP** — web root `public/`,
+chạy bằng Laragon hoặc `php -S 127.0.0.1:8081 -t public`. Tra lại code cũ thì xem lịch sử git:
+`6ac59a4` là commit cuối còn đủ cả ba bản, `765ebeb` là commit cuối còn bản Node.
 
-Thư mục `public/assets/` **giữ nguyên vị trí** (bản Go từng định chuyển sang `web/static/` vì
-nó nhúng asset vào binary; Node phục vụ thẳng qua `express.static` nên không cần chuyển).
+Thư mục `public/assets/` **giữ nguyên vị trí** qua cả ba lần đổi ngôn ngữ — JS/CSS thuần,
+không nhúng biến server, nên không phải sửa gì khi đổi backend.
 
 ## 2. Trạng thái repo
 
-- Nhánh: `feat/chuyen-sang-js` — **chưa merge vào `main`**
-- Cây thư mục còn lại: `server.js`, `src/`, `public/assets/`, `config/config.local.json`, `database/`, `.claude/`
-- Đã gỡ: `bootstrap.php`, `app/`, `public/*.php`, `config/config.php`, `config/config.local.php`,
-  `main.go`, `go.mod`, `go.sum`, `internal/`, `templates/`, `hrm_au.exe`, `rules/go-architecture.md`
+- Nhánh: `feat/chuyen-ve-php` — **chưa merge vào `main`**
+- Cây thư mục còn lại: `bootstrap.php`, `app/`, `public/`, `config/`, `database/`, `storage/`, `.claude/`
+- Đã gỡ 2026-08-23: `server.js`, `src/`, `package.json`, `package-lock.json`, `node_modules/`,
+  `public/assets/dev-reload.js`, `rules/js-architecture.md`
+- Đã gỡ 2026-08-18: `main.go`, `go.mod`, `go.sum`, `internal/`, `templates/`, `hrm_au.exe`,
+  `rules/go-architecture.md`
 - Credential nay chỉ còn một chỗ: `config/config.local.json` (gitignore, và đã thêm vào `.claudeignore`)
 - Tài khoản `thieuxk` (vai trò admin) đã tạo 2026-08-17, migration ở `database/2026-08-17_them_tai_khoan_thieuxk.sql`
 
@@ -53,6 +55,8 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 | Ngày | Quyết định | Lý do | Hệ quả |
 |---|---|---|---|
+| 2026-08-23 | **Gỡ hẳn bản Node.js, giữ PHP làm bản duy nhất** | Chủ dự án chốt quay về PHP. Giữ hai bản nghĩa là mỗi thay đổi nghiệp vụ phải làm hai lần; và hai bản cùng chiếm cổng 8080 trên máy dev đã gây nhầm lẫn thật (sửa code PHP nhưng trình duyệt lại đang xem bản Node cũ chưa restart) | Đã xoá `server.js`, `src/`, `package.json`, `package-lock.json`, `node_modules/`, `dev-reload.js`; `.claude/rules/js-architecture.md` xoá, các rule còn lại viết lại theo PHP. `list-view.js` đổi mặc định `data-login-url` từ `/login` sang `login.php`. **Mất khả năng đối chiếu chéo giữa hai bản** — từ nay sai số nghiệp vụ chỉ phát hiện được bằng kiểm thử tay |
+| 2026-08-23 | **Đảo thứ tự mặc định của mọi trang danh sách sang `desc`** (mã lớn nhất / mới nhất lên đầu), và cột phụ tie-break đi cùng chiều cột chính | Người dùng muốn thấy bản ghi mới nhất trước mà không phải bấm sắp xếp. Tie-break để nguyên `ASC` thì phần trùng giá trị vẫn xuôi, danh sách "đảo ngược" còn đoạn xuôi | Sửa `EmployeesQueryService` + `AttendanceQueryService` (kéo theo bảng công tháng / theo ngày / giờ bị cắt vì cả ba dùng lại listing của chấm công) và 3 repository. Nhật ký truy cập vốn đã `desc`. Tham số `?dir=asc` trên URL vẫn thắng mặc định |
 | 2026-08-21 | **Lượt 1 của phép cắt trần tuần chia đều theo TỈ LỆ tăng ca của từng ngày**, thay cho vét cạn từ ngày muộn nhất ngược lên (`planWeekCut` mới ở cả hai bản) | Cách cũ gọt sạch tăng ca của CN/T7/T6 trong khi T2–T5 còn nguyên — nhìn bảng là thấy ngay chỗ đã can thiệp. Chia theo tỉ lệ thì mỗi ngày cùng mất khoảng chừng ấy phần trăm tăng ca của chính nó, đường giờ giữ nguyên hình dáng | Không làm tròn: chia đúng từng phút, phần lẻ dồn theo dư số lớn nhất, hoà thì ưu tiên ngày muộn hơn. Ngày nào phần chia vượt `allowedCut` thì chốt kịch trần rồi rời vòng chia, phần thiếu chia lại — lặp tới khi không ai tràn. **Tổng giờ tuần và tổng phút cắt KHÔNG đổi**, chỉ đổi phân bổ theo ngày → ô từng ngày trên `/timesheet` và `/daily-grid` đổi số, trang "Giờ bị cắt" đổi danh sách ngày (nay hầu như ngày nào trong tuần vượt cũng có một ít phút bị cắt, thay vì 2–3 ngày cuối tuần). Lượt 2 (nghỉ trọn thứ bảy) giữ nguyên. Đối chiếu Node vs PHP trên 300 tuần sinh ngẫu nhiên: khớp 100% |
 | 2026-08-20 | **Người KHÔNG có phân ca cũng bị áp trần giờ tuần**: dựng ô công từ THỜI GIAN CÓ MẶT (`presenceCell` / `presenceShiftCell`), quy ước `min_workday_hours` đầu ngày là giờ công, phần dư là tăng ca | Máy tính trần tuần chạy trên `cells`, mà `cells` chỉ sinh khi ngày đó có phân ca -> người không có ca làm 92h/tuần vẫn không bị cắt, không bị tô đỏ. Kỳ 08/2026: 221 người không có ca, trong đó 46 người có tuần vượt 66h, cao nhất 96,8h (N150406) | Ô của họ mang status `noshift`: bảng công tháng in tổng thời gian có mặt (class `ts-noshift`, chữ nghiêng nhạt), bảng theo ngày giữ ký hiệu tick; tooltip nói rõ đây là thời gian có mặt gồm cả nghỉ giữa ca, và phần đã cắt. **Đây là ƯỚC LƯỢNG** — không có ca thì không biết đâu là giờ chuẩn đâu là tăng ca. Sau thay đổi, kỳ 08/2026 không còn tuần nào vượt trần sau chuẩn hoá (4.167 tuần vượt -> 0 còn lại) |
 | 2026-08-20 | **Ẩn khỏi mọi bảng chấm công người không có lượt quẹt nào kể từ `app.punch_since` (chốt 2025-01-01)** | Người có đăng ký máy nhưng chưa từng chấm (hoặc ngừng từ lâu) chỉ làm loãng danh sách: dòng nào cũng trống, phân trang và số đếm bị thổi lên | Ẩn 66/3.050 người VN đang làm (59 trong đó CHƯA TỪNG quẹt lần nào). Áp ở `buildWhere`/`buildAttendanceWhere` nên có hiệu lực cho cả 4 trang dùng chung bộ lọc: chấm công, bảng công tháng, bảng công theo ngày, giờ bị cắt — gồm cả số đếm và danh sách phòng ban. Đếm chậm thêm ~50ms (21→74ms). Để rỗng = không ẩn ai |
@@ -96,15 +100,14 @@ Ghi theo thứ tự mới nhất trước. Mỗi dòng: **quyết định — l�
 
 ## 5. Ghi chú cho phiên sau
 
-- **Chạy:** `npm install` rồi `npm start` → http://localhost:8080. Đang sửa giao diện thì
-  `HRM_DEV=1 npm start` (tắt cache template) hoặc `npm run dev` (tự nạp lại khi sửa code).
-- **Trang mới cần đăng nhập** → bọc handler bằng `loginRequired(...)` trong `src/routes/middleware.js`;
-  endpoint AJAX dùng `loginRequiredJson(...)` để trả JSON 401; trang chỉ dành cho admin thì
-  `adminOnly(...)` / `adminOnlyJson(...)`. Handler trả `{ body, rows, target }` — middleware tự ghi
-  nhật ký từ `rows` (số dòng nhân sự) và `target` (mã nhân viên đã xem); trang không đọc dữ liệu
-  nhân sự thì `rows: null`.
+- **Chạy:** Laragon trỏ web root vào `public/`, hoặc `php -S 127.0.0.1:8081 -t public`.
+  Sửa file là thấy ngay, không phải restart (khác hẳn bản Node cũ).
+- **Trang mới cần đăng nhập** → gọi `requireAuth()` ở đầu entry point; endpoint AJAX dùng
+  `requireAuth(true)` để trả JSON 401; trang chỉ dành cho admin thì thêm `requireAdmin($user)` /
+  `requireAdmin($user, true)`. Ghi nhật ký bằng `auditRows($n)` (số dòng nhân sự đã đọc, truyền
+  `null` nếu trang không đọc dữ liệu nhân sự) và `auditTarget($code)` (mã nhân viên đã xem).
 - Chưa có test tự động → sau mỗi thay đổi ở trang danh sách, chạy tay checklist trong
   [phase1-core-features.md](phase1-core-features.md) mục "Kiểm thử tay".
 - `config/config.local.json` **không có trong repo** (đã gitignore). Máy mới phải tạo lại,
-  nếu không `src/config.js` chỉ có giá trị mặc định và không kết nối được CSDL.
-- Tài khoản đầu tiên: `admin` / `HrmAu@2026-doi-ngay` — **phải đổi** tại `/account`.
+  nếu không `config/config.php` chỉ có giá trị mặc định và không kết nối được CSDL.
+- Tài khoản đầu tiên: `admin` / `HrmAu@2026-doi-ngay` — **phải đổi** tại `account.php`.

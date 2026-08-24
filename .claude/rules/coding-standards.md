@@ -1,23 +1,24 @@
 # Tiêu chuẩn code — HRM_AU
 
-> Định dạng cố ý ngắn để tiết kiệm token. Mẫu tham chiếu: `src/repositories/attendance.js`,
-> `src/viewHelpers.js`.
+> Định dạng cố ý ngắn để tiết kiệm token. Mẫu tham chiếu: `app/Repositories/AttendanceRepository.php`,
+> `app/Helpers/functions.php`.
 
-## 1. JavaScript (Node) — bắt buộc
+## 1. PHP — bắt buộc
 
 | # | Quy tắc |
 |---|---|
-| 1 | `'use strict';` ở dòng đầu **mọi** file trong `src/` và `server.js` |
-| 2 | CommonJS (`require` / `module.exports`) — **không** ESM, để khỏi phải đổi `type: module` và kéo theo build step |
+| 1 | `declare(strict_types=1);` ngay sau `<?php` ở **mọi** file PHP |
+| 2 | Hàm thuần trong namespace toàn cục, nạp bằng `require` — **không composer, không autoload PSR-4**, để giữ "tải về là chạy" |
 | 3 | Thụt lề **4 dấu cách**, không tab |
-| 4 | `const` mặc định; `let` khi thật sự gán lại. **Không dùng `var`** trong `src/` |
-| 5 | Chuỗi: `'nháy đơn'` mặc định; backtick chỉ khi cần nội suy `${var}` hoặc chuỗi nhiều dòng (câu SQL) |
-| 6 | Dấu `{` nằm cùng dòng với `function` / `if` / `for` |
-| 7 | Mọi hàm chạm DB là `async` — **quên `await` sẽ đẩy `Promise` vào template và in ra `[object Promise]`** |
-| 8 | Dấu phẩy cuối (`trailing comma`) trong object/array nhiều dòng |
+| 4 | Khai báo kiểu tham số và kiểu trả về cho mọi hàm export (`function listEmployees(array $f, int $page): array`) |
+| 5 | Chuỗi: `'nháy đơn'` mặc định; `"nháy kép"` chỉ khi cần nội suy `{$var}` hoặc chuỗi nhiều dòng (câu SQL) |
+| 6 | Dấu `{` của `function` xuống dòng riêng; của `if` / `foreach` nằm cùng dòng |
+| 7 | So sánh nghiêm ngặt `===` / `!==`; ép kiểu tường minh `(int)`, `(string)` khi đọc `$_GET` |
+| 8 | Dấu phẩy cuối (`trailing comma`) trong mảng nhiều dòng |
+| 9 | File chỉ chứa hàm thì **không** đóng thẻ `?>` ở cuối — tránh khoảng trắng thừa làm hỏng `setcookie()`/header |
 
-> **Ngoại lệ cho `public/assets/*.js`**: đó là JS chạy trên trình duyệt, viết theo style cũ —
-> IIFE + `var`. Giữ nguyên để đồng nhất với `list-view.js`, đừng trộn style Node vào đó.
+> **`public/assets/*.js`**: JS chạy trên trình duyệt, viết theo style riêng — IIFE + `var`.
+> Giữ nguyên để đồng nhất với `list-view.js`.
 
 ## 2. Naming
 
@@ -25,13 +26,14 @@
 |---|---|---|
 | Hàm | `camelCase`, động từ | `listEmployees`, `resolveEmployeesListing` |
 | Biến | `camelCase` | `perPage`, `ppEffective` |
-| Hằng module | `UPPER_SNAKE` | `SORTABLE`, `CACHE_TTL_MS` |
-| File trong `src/` | `camelCase.js` | `shiftTimesheet.js`, `viewHelpers.js` |
-| File template | `snake_case.njk`, đặt trong thư mục theo domain | `employees/panel.njk`, `layouts/base.njk` |
-| Cột DB / khoá dữ liệu truyền vào template | `snake_case` (giữ nguyên tên cột) | `employee_code`, `is_active`, `week_limit_hours` |
+| Hằng | `UPPER_SNAKE` | `SORTABLE`, `LOG_SORTABLE`, `ATT_DAILY_AGG` |
+| File repository / service / support | `PascalCase.php` | `EmployeeRepository.php`, `ShiftTimesheetService.php` |
+| Entry point | `kebab-case.php`, endpoint JSON thêm hậu tố `_data` | `daily-grid.php`, `employees_data.php` |
+| File view | `snake_case.php`, đặt trong thư mục theo domain | `employees/panel.php`, `layouts/header.php` |
+| Cột DB / khoá mảng truyền vào view | `snake_case` (giữ nguyên tên cột) | `employee_code`, `is_active`, `week_limit_hours` |
 | Tham số URL | ngắn, `snake_case` | `q`, `ltd`, `dept`, `pp`, `scope` |
 | CSS class | `kebab-case`, trạng thái dùng tiền tố `is-` | `.table-wrap`, `.is-active` |
-| Tham số SQL | `@tênCột`, không lặp tên trong một câu | `@ltd`, `@q`, `@from` |
+| Placeholder SQL | `:tênCột`, không lặp tên trong một câu | `:ltd`, `:q`, `:from` |
 
 ## 2b. Phân bổ file — tra nhanh
 
@@ -39,51 +41,51 @@ Chi tiết đầy đủ ở [`architecture-workflow.md`](architecture-workflow.m
 
 | Loại nội dung | Thuộc về |
 |---|---|
-| SQL | `src/repositories/<domain>.js` |
-| Logic nghiệp vụ / gom state | `src/services/<tên>.js` |
-| Định tuyến, đọc query/form | `src/routes/<tên>.js` |
-| HTML trang & fragment | `src/templates/<domain>/` |
-| HTML layout & macro dùng chung | `src/templates/layouts/` |
-| Filter/global cho template | `src/viewHelpers.js` |
-| Hạ tầng (kết nối DB…) | `src/db.js` |
+| SQL | `app/Repositories/<Domain>Repository.php` |
+| Logic nghiệp vụ / gom state | `app/Services/<Tên>Service.php` |
+| Đọc `$_GET`/`$_POST`, gọi view | `public/<tên>.php` |
+| HTML trang & fragment | `app/Views/<domain>/` |
+| HTML layout dùng chung | `app/Views/layouts/` |
+| Hàm tiện ích cho view | `app/Helpers/functions.php` |
+| Hạ tầng (kết nối DB…) | `app/Support/Database.php` |
 | CSS / JS trình duyệt | `public/assets/` |
-| Cấu hình | `src/config.js` · `config/config.local.json` |
+| Cấu hình | `config/config.php` · `config/config.local.json` |
 
-**Một file = một trách nhiệm.** Không SQL trong route, không dựng HTML trong repository,
-không đọc `req` trong template, không nhúng biến server vào JS, không tạo file ngoài các vị trí trên.
+**Một file = một trách nhiệm.** Không SQL trong entry point, không dựng HTML trong repository,
+không đọc `$_GET` trong view, không nhúng biến server vào JS, không tạo file ngoài các vị trí trên.
 
 ## 3. Design pattern của repo
 
 | Pattern | Áp dụng |
 |---|---|
-| **Hàm thuần, không class** | Mặc định. Chỉ dùng class khi có state thật cần đóng gói |
-| **Pool dùng chung** | `src/db.js` giữ hai pool (HRM_AU2 và HRMS), mở một lần lúc khởi động |
-| **Query builder thủ công** | `buildWhere(f)` trả `{ where, params }` — mọi hàm list/count dùng chung |
-| **State resolver** | `resolveEmployeesListing(...)` trả object; route truyền thẳng object đó cho template |
-| **View renderer** | `app.locals.render(name, data)` — fragment AJAX render đúng template mà trang chính `include` |
-| **Fragment template** | File trong `src/templates/` chỉ đọc dữ liệu được truyền vào, có comment liệt kê biến cần có |
-| **State qua data-attribute** | Template in `data-*`, JS tĩnh đọc bằng `dataset` — không nhúng biến server vào JS |
+| **Hàm thuần, không class** | Mặc định. Chỉ `app/Support/Database.php` đóng gói state kết nối |
+| **Kết nối lười** | `db()` mở PDO lần đầu được gọi trong request rồi giữ lại — mỗi request một kết nối |
+| **Query builder thủ công** | `buildWhere($f)` trả `[$where, $params]` — mọi hàm list/count dùng chung |
+| **State resolver** | `resolveEmployeesListing(...)` trả mảng; entry point truyền thẳng mảng đó cho view |
+| **View renderer** | `view($name, $data)` in ra, `renderToString($name, $data)` trả chuỗi cho endpoint AJAX — cùng một file view |
+| **Fragment view** | File trong `app/Views/` chỉ đọc dữ liệu được truyền vào, có comment liệt kê biến cần có |
+| **State qua data-attribute** | View in `data-*`, JS tĩnh đọc bằng `dataset` — không nhúng biến server vào JS |
 | **Whitelist thay vì escape** | Phần SQL không tham số hoá được (tên cột, hướng sort) → tra bảng `SORTABLE` |
 
 ## 4. Bảo mật — không thương lượng
 
 | # | Quy tắc |
 |---|---|
-| 1 | **Mọi** giá trị vào SQL đi qua tham số `@tên` (`request.input(...)`). Không nối chuỗi giá trị vào câu lệnh |
-| 2 | Nội suy vào SQL **chỉ** cho: tên cột lấy từ whitelist, `ASC`/`DESC` đã kiểm, và số đã `Number()` |
-| 3 | Nunjucks tự escape — **không** tự escape thủ công, và chỉ trả `SafeString` cho HTML do chính code sinh ra (xem `sortLink`) |
-| 4 | Giá trị vào URL đi qua `encodeURIComponent()` |
-| 5 | Nhiều tham số cùng giá trị vẫn nên tách tên rõ ràng cho dễ đọc; `namedIn()` lo phần danh sách `IN (...)` |
+| 1 | **Mọi** giá trị vào SQL đi qua placeholder `:tên` (`$stmt->execute($params)`). Không nối chuỗi giá trị vào câu lệnh |
+| 2 | Nội suy vào SQL **chỉ** cho: tên cột lấy từ whitelist, `ASC`/`DESC` đã kiểm, và số đã ép `(int)` |
+| 3 | Mọi giá trị in ra HTML đi qua `e()`; hàm tự sinh HTML (`sortLink`, `monthStepper`) trả chuỗi và được gọi qua `<?= ?>` |
+| 4 | Giá trị vào URL đi qua `urlencode()` / `http_build_query()` |
+| 5 | **pdo_sqlsrv không cho tái dùng placeholder** — mỗi mã một tên riêng (`:c0`, `:c1`, …) |
 | 6 | Không hardcode credential vào file đã commit. Dùng `config/config.local.json` |
 | 7 | Thông báo lỗi cho người dùng: không lộ stack trace / chuỗi kết nối |
 
 ## 5. Xử lý lỗi & dữ liệu rỗng
 
 - Truy vấn DB bọc trong `try/catch`, hiện `alert-error`, **không để trắng trang**.
-- Route dùng `next(err)` cho lỗi không lường trước; error handler ở `server.js` in trang lỗi tử tế.
+- Lỗi không lường trước: bắt ở entry point, in trang lỗi tử tế — không để PHP đổ warning ra giữa HTML.
 - Giá trị rỗng hiển thị là `—`, không phải chuỗi rỗng hay `null`.
 - Bảng không có dòng nào → hiện ô `empty` với câu giải thích, không để bảng trống.
-- Ép kiểu khi in số: filter `num` trong `viewHelpers.js`.
+- Ép kiểu khi in số: hàm `num()` trong `app/Helpers/functions.php`.
 
 ## 6. Frontend
 
@@ -101,8 +103,8 @@ không đọc `req` trong template, không nhúng biến server vào JS, không 
 - Viết **tiếng Việt**, giải thích **tại sao**, không mô tả lại code làm gì.
 - Docblock ngắn 1 dòng cho mỗi hàm export: `/** Trang hiện tại, tối thiểu 1. */`
 - **Bắt buộc comment** ở chỗ có ràng buộc kỹ thuật không hiển nhiên — ví dụ đang có:
-  `useUTC = false` của driver mssql, giới hạn 2100 tham số của SQL Server, cấm lặp cột trong
-  `ORDER BY`, lý do đợi 2 lần `requestAnimationFrame`.
+  cấm tái dùng placeholder của pdo_sqlsrv, giới hạn 2100 tham số của SQL Server, cấm lặp cột trong
+  `ORDER BY`, bẫy cộng tháng trên ngày 31, lý do đợi 2 lần `requestAnimationFrame`.
 - Giữ **đúng mật độ comment** như code xung quanh — không thêm dày hơn, không bỏ trống hơn.
 
 ## 8. Terminal output — tiết kiệm token
@@ -112,7 +114,7 @@ làm cạn dung lượng token của phiên làm việc.
 
 | Nguyên tắc | Cách làm |
 |---|---|
-| Ưu tiên flag im lặng | `--silent`, `--quiet`, `-q`, `--no-progress`, `--reporter=dot` |
+| Ưu tiên flag im lặng | `--quiet`, `-q`, `--no-progress` |
 | Chỉ lấy dòng cần | Lọc `FAILED` / `ERROR` / `WARN` thay vì in toàn bộ |
 | Giới hạn số dòng | Cắt đầu/cuối, không đổ nguyên log |
 | Chỉ mở rộng khi thất bại | Chạy gọn trước; **có lỗi mới** chạy lại verbose đúng phần lỗi |
@@ -121,8 +123,8 @@ làm cạn dung lượng token của phiên làm việc.
 Ví dụ áp dụng cho stack hiện tại:
 
 ```bash
-node --check src/repositories/attendance.js   # lint cú pháp 1 file
-npm start --silent                            # bớt log của npm
+php -l app/Repositories/AttendanceRepository.php   # lint cú pháp 1 file
+php -S 127.0.0.1:8081 -t public                   # chạy bản dev
 git status --short                            # thay cho git status
 git log --oneline -10                         # thay cho git log
 git diff --stat                               # xem quy mô trước, rồi mới diff từng file

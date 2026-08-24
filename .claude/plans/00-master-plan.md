@@ -1,4 +1,4 @@
-# HRM_AU — Kế hoạch tổng thể
+﻿# HRM_AU — Kế hoạch tổng thể
 
 > Nguồn sự thật về **quy tắc** nằm ở [`.claude/rules/`](../rules/). File này chỉ nói về **lộ trình**.
 
@@ -13,43 +13,44 @@ sang CSDL `HRM_AU2` (SQL Server tại `10.0.60.33`).
   `Sync_Employees_HRMS_to_HRM_AU2` ghi vào lúc **06:00 hằng ngày**. Ứng dụng web
   **không sở hữu** và **không ghi** vào dữ liệu nhân sự.
 - Phạm vi mặc định là **pháp nhân Việt Nam** (`LTD_ID` ∈ `30`, `32`, `64` — khai báo tại
-  `src/config.js` → `vn_ltd_ids`). Vẫn xem được toàn tập đoàn (TQ, HK, Sri Lanka) khi chuyển phạm vi.
+  `config/config.php` → `vn_ltd_ids`). Vẫn xem được toàn tập đoàn (TQ, HK, Sri Lanka) khi chuyển phạm vi.
 
 ## 2. Stack thực tế
 
 | Lớp | Công nghệ | Ghi chú |
 |---|---|---|
-| Ngôn ngữ | Node.js (CommonJS, `'use strict'` mọi file) | Bản duy nhất từ 2026-08-18 |
-| Máy chủ web | Express, cổng 8080 | Không có Docker/CI |
-| Template | Nunjucks (`src/templates/*.njk`) | Auto-escape bật sẵn |
-| CSDL | Microsoft SQL Server, DB `HRM_AU2` + `HRMS` | Driver `mssql` (tedious), hai pool riêng |
-| Quản lý gói | `package.json` — **6 phụ thuộc trực tiếp** | Xem [`rules/js-architecture.md`](../rules/js-architecture.md) mục 3 |
+| Ngôn ngữ | PHP 8.1+ (`declare(strict_types=1)` mọi file) | Bản duy nhất từ 2026-08-23 |
+| Máy chủ web | Laragon (Apache) hoặc `php -S`, web root `public/` | Không có Docker/CI |
+| Template | PHP thuần (`app/Views/**/*.php`) | Escape thủ công bằng `e()` |
+| CSDL | Microsoft SQL Server, DB `HRM_AU2` + `HRMS` | Driver `pdo_sqlsrv` |
+| Quản lý gói | **Không có** — không composer, không npm | Xem [`rules/php-architecture.md`](../rules/php-architecture.md) |
 | Frontend | HTML + CSS thuần (`public/assets/style.css`) + JS thuần, **không build step** | Không framework JS |
 | Kiểm thử | **Chưa có test tự động** | Checklist tay ở [phase1-core-features.md](phase1-core-features.md) mục 5 |
 
-> **Lịch sử:** dự án khởi đầu bằng PHP thuần (Laragon), được viết lại sang Go (2026-08-17),
-> rồi sang Node.js (2026-08-18). Bản PHP và Go đã gỡ khỏi repo — commit `6ac59a4` là commit
-> cuối còn đủ cả ba.
+> **Lịch sử:** dự án khởi đầu bằng PHP thuần (Laragon), viết lại sang Go (2026-08-17), rồi sang
+> Node.js (2026-08-18), rồi **quay về PHP** (khôi phục 2026-08-20, chốt là bản duy nhất 2026-08-23).
+> Commit `6ac59a4` là commit cuối còn đủ cả ba bản; `765ebeb` là commit cuối còn bản Node.
 
 ## 3. Cấu trúc mã nguồn hiện tại
 
-Phân lớp theo thư mục (chi tiết & quy tắc: [`rules/js-architecture.md`](../rules/js-architecture.md)):
+Phân lớp theo thư mục (chi tiết & quy tắc: [`rules/php-architecture.md`](../rules/php-architecture.md)):
 
 ```
-server.js                    khởi động: config → DB → middleware → router → HTTP server
-package.json                 6 phụ thuộc trực tiếp, không build step
+bootstrap.php                khởi động: config → helper → session → kết nối DB (lười)
+config/config.php            giá trị mặc định + ghi đè từ config.local.json
 config/config.local.json     credential thật — ĐÃ GITIGNORE
 database/                    script SQL thay đổi schema
+storage/                     session PHP đang mở — ĐÃ GITIGNORE
 
-src/config.js                giá trị mặc định + ghi đè từ config.local.json
-src/db.js                    hai pool: HRM_AU2 và HRMS (useUTC = false, bắt buộc)
-src/viewHelpers.js           filter/global Nunjucks + dựng ô bảng công (tsCell, dgCell)
-src/repositories/            common · employee · attendance · shift · auth · accesslog — mọi SQL
-src/services/                paging · employees · attendance · shift · shiftTimesheet ·
-                             accesslogs · auth — gom state, không in HTML
-src/routes/                  middleware · auth · employees · attendance · pages
-src/templates/               layouts (base, macros) + 9 thư mục domain
-public/assets/               style.css · list-view.js · employees.js — phục vụ tại /assets
+app/Support/Database.php     kết nối PDO tới HRM_AU2 và HRMS
+app/Helpers/functions.php    view() · renderToString() · e() · qs() · sortLink() · monthStepper()
+app/Repositories/            Employee · Attendance · Shift · Auth · AccessLog — mọi SQL
+app/Services/                Employees · Attendance · ShiftTimesheet · PunchDetail ·
+                             AccessLog · Auth — gom state, không in HTML
+app/Views/                   layouts (header, footer) + thư mục theo domain
+public/*.php                 entry point từng trang + endpoint `*_data.php` trả JSON
+public/assets/               style.css · list-view.js · daily-grid.js · punch-modal.js ·
+                             layout.js · select-search.js
 ```
 
 **Bảng dữ liệu:** `dbo.hrms_employees`, `dbo.hrms_employee_sync_logs`, `dbo.zk_checkinout`,
@@ -68,7 +69,7 @@ public/assets/               style.css · list-view.js · employees.js — phụ
 
 ## 5. Ràng buộc đã chốt (không đổi nếu chưa bàn lại)
 
-1. **Không thêm npm package, không thêm build step.** Giữ được "`npm install && npm start` là chạy".
+1. **Không thêm composer package, không thêm build step.** Giữ được "copy thư mục là chạy".
 2. **Ứng dụng không ghi vào bảng dữ liệu nhân sự.** Mọi thay đổi dữ liệu là việc của job đồng bộ.
 3. **Tầng view chạy 100% JS qua AJAX** — không full page reload. Xem
    [`rules/architecture-workflow.md`](../rules/architecture-workflow.md).
@@ -80,5 +81,5 @@ public/assets/               style.css · list-view.js · employees.js — phụ
 | Mật khẩu `sa` cũ vẫn nằm trong lịch sử git | **Cao** | Blocker B1 — xem [00-context-memory.md](00-context-memory.md). Ứng dụng đã thôi dùng `sa`, nhưng mật khẩu cần được đổi |
 | Không còn bản thứ hai để đối chiếu chéo | Trung bình | Trước đây sai số nghiệp vụ được phát hiện bằng cách so PHP ↔ Go ↔ Node. Nay chỉ còn kiểm thử tay |
 | Không có test tự động | Trung bình | Mọi thay đổi phải test tay theo checklist trong `phase1` |
-| Phiên đăng nhập giữ trong bộ nhớ tiến trình | Thấp | Restart là mọi người phải đăng nhập lại |
+| Phiên đăng nhập là session PHP trên đĩa (`/storage/`) | Thấp | Xoá thư mục là mọi người phải đăng nhập lại |
 | Không có môi trường staging | Trung bình | Dev trỏ thẳng vào DB thật |

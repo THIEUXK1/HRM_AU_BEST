@@ -14,7 +14,8 @@ function resolveEmployeesListing(array $get): array
         'dept'    => (string) ($get['dept'] ?? ''),
         'status'  => (string) ($get['status'] ?? 'active'),
         'sort'    => (string) ($get['sort'] ?? 'employee_code'),
-        'dir'     => (string) ($get['dir'] ?? 'asc'),
+        // Mặc định đảo ngược danh sách: bản ghi cuối (mã lớn nhất) lên đầu.
+        'dir'     => (string) ($get['dir'] ?? 'desc'),
         // Mặc định chỉ hiện nhân sự Việt Nam; bỏ chọn công ty cụ thể thì vẫn giữ phạm vi VN.
         'vn_only' => ($get['scope'] ?? 'vn') === 'vn',
     ];

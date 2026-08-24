@@ -1,4 +1,4 @@
-# An toàn dữ liệu & quy trình Migration
+﻿# An toàn dữ liệu & quy trình Migration
 
 > **Bối cảnh quyết định mọi thứ dưới đây:** dự án **không có ORM, không có công cụ migration**
 > (không Laravel/Doctrine/Flyway). Mọi thay đổi schema là **SQL thủ công chạy tay** trên
@@ -11,7 +11,7 @@
 | CSDL | Microsoft SQL Server — `10.0.60.33` / `HRM_AU2` |
 | **Đây là CSDL THẬT** | **Không có staging.** Máy dev trỏ thẳng vào server production. Mọi lệnh ghi đều là ghi thật |
 | Chủ sở hữu dữ liệu nhân sự | Job SQL Agent `Sync_Employees_HRMS_to_HRM_AU2`, chạy 06:00 hằng ngày |
-| Vai trò của ứng dụng web | **Chỉ đọc.** Không có `INSERT`/`UPDATE`/`DELETE` nào trong codebase — kiểm chứng được bằng cách grep `src/repositories/` |
+| Vai trò của ứng dụng web | **Chỉ đọc.** Không có `INSERT`/`UPDATE`/`DELETE` nào trong codebase — kiểm chứng được bằng cách grep `app/Repositories/` |
 
 ## 2. Quy tắc tuyệt đối
 
@@ -91,7 +91,7 @@ SELECT COUNT(*) AS sau_khi_chay FROM dbo.<bảng>;
 | # | Quy tắc |
 |---|---|
 | 1 | Tham số `@tên` cho **mọi** giá trị. Nội suy chỉ cho tên cột từ whitelist và số đã `Number()` |
-| 2 | Cột sắp xếp mới → **phải** thêm vào hằng `SORTABLE` (`src/repositories/employee.js`) |
+| 2 | Cột sắp xếp mới → **phải** thêm vào hằng `SORTABLE` (`app/Repositories/EmployeeRepository.php`) |
 | 3 | Đặt tên tham số theo cột (`@q`, `@from`); tối đa 2000 mã mỗi câu `IN (...)` vì SQL Server chỉ nhận 2100 tham số |
 | 4 | SQL Server cấm lặp cột trong `ORDER BY` → chỉ thêm cột phụ khi khác cột chính |
 | 5 | Phân trang dùng `OFFSET … ROWS FETCH NEXT … ROWS ONLY` (đã ép `Number()`) |
@@ -101,15 +101,18 @@ SELECT COUNT(*) AS sau_khi_chay FROM dbo.<bảng>;
 
 ## 6. Credential — nợ đang mở
 
-**Vấn đề:** `config/config.php` (bản PHP, đã gỡ) chứa tài khoản `sa` kèm mật khẩu và **đã được commit vào git**.
-Đây là tài khoản toàn quyền trên toàn bộ SQL Server, không chỉ `HRM_AU2`.
+**Vấn đề:** `config/config.php` **từng** chứa tài khoản `sa` kèm mật khẩu và đã được commit vào git.
+File hiện tại đã sạch (`username`/`password` để rỗng, credential thật nằm ở `config/config.local.json`
+đã gitignore), nhưng **mật khẩu vẫn nằm trong lịch sử git**. Đây là tài khoản toàn quyền trên toàn bộ
+SQL Server, không chỉ `HRM_AU2`.
 
 **Hướng xử lý (cần chủ dự án quyết — blocker B1):**
 
 1. Tạo SQL login riêng cho ứng dụng, quyền **chỉ `SELECT`** trên 2 bảng `hrms_*`.
-2. Chuyển credential sang `config/config.local.json` (đã gitignore).
-3. Để `src/config.js` chỉ còn giá trị mặc định vô hại / rỗng.
-4. Đổi mật khẩu `sa` — nó đã nằm trong lịch sử git, xoá file bây giờ **không xoá được lịch sử**.
+2. ~~Chuyển credential sang `config/config.local.json` (đã gitignore).~~ — đã làm.
+3. ~~Để `config/config.php` chỉ còn giá trị mặc định vô hại / rỗng.~~ — đã làm.
+4. **Đổi mật khẩu `sa`** — việc còn lại và là việc quan trọng nhất. Mật khẩu đã nằm trong lịch sử
+   git, xoá file bây giờ **không xoá được lịch sử**.
 
 **Trong lúc chờ:** không push repo này lên bất kỳ remote công khai nào.
 

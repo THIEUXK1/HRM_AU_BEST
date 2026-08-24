@@ -155,7 +155,8 @@ function listAttendanceEmployees(array $f, string $from, string $to, int $page, 
 
     $orderBy = "{$sortKey} {$dir}";
     if ($sortKey !== 'e.employee_code') {
-        $orderBy .= ', e.employee_code ASC';
+        // Cột phụ đi cùng chiều cột chính, nếu không phần trùng giá trị sẽ không được đảo.
+        $orderBy .= ", e.employee_code {$dir}";
     }
 
     $params[':from'] = $from;

@@ -1,37 +1,33 @@
 # Quy trình làm việc & kiến trúc
 
-> **2026-08-20 — bản PHP đã được khôi phục và đang chạy song song với bản Node.**
-> Bản PHP khôi phục từ commit `6ac59a4` rồi port toàn bộ phần bản Node đi thêm; số liệu bảng công
-> đã đối chiếu khớp 100% trên 6 kỳ (xem mục 6 của [`php-architecture.md`](php-architecture.md)).
-> Bản Node giữ lại để đối chiếu, sẽ gỡ sau khi bản PHP chạy ổn.
+> **2026-08-23 — bản Node.js đã được gỡ. PHP là bản duy nhất.**
+> Bản PHP khôi phục ngày 2026-08-20 từ commit `6ac59a4`, port toàn bộ phần bản Node đi thêm, đối
+> chiếu khớp 100% trên 6 kỳ (xem mục 6 của [`php-architecture.md`](php-architecture.md)) rồi bản
+> Node bị gỡ. Cần tra code Node cũ thì xem lịch sử git — commit `765ebeb` là commit cuối còn nó.
+> Bản Go đã gỡ trước đó ngày 2026-08-18.
 >
-> - Kiến trúc bản PHP: [`php-architecture.md`](php-architecture.md) — **đọc trước khi viết code PHP**.
-> - Kiến trúc bản Node: [`js-architecture.md`](js-architecture.md).
-> - **Sửa nghiệp vụ phải sửa CẢ HAI BẢN** cho tới khi bản Node được gỡ; nếu không, lần đối chiếu
->   sau sẽ lệch mà không rõ bên nào đúng.
->
-> File này giữ phần **quy trình**: git flow, các bước cho mỗi thay đổi, và khi nào gọi subagent.
-> Bản Go đã bị gỡ ngày 2026-08-18 (commit `6ac59a4` là commit cuối còn đủ ba bản).
+> - Kiến trúc chi tiết: [`php-architecture.md`](php-architecture.md) — **đọc trước khi viết code**.
+> - File này giữ phần **quy trình**: git flow, các bước cho mỗi thay đổi, và khi nào gọi subagent.
 
 ## 1. Phân lớp — tóm tắt
 
 | Lớp | Vị trí | Được phép làm | TUYỆT ĐỐI KHÔNG |
 |---|---|---|---|
-| **Khởi tạo** | `server.js` | Nạp config, mở DB, dựng router, middleware | Logic nghiệp vụ · in HTML |
-| **Entry / Controller** | `src/routes/` | Đọc query/form, gọi service, trả view | Viết SQL · dựng HTML bằng tay |
-| **Service** | `src/services/` | Chuẩn hoá tham số, điều phối repository, trả object state | In HTML |
-| **Repository** | `src/repositories/` | **Toàn bộ SQL** | In HTML · đọc `req` |
-| **View** | `src/templates/**.njk` | In HTML từ dữ liệu có sẵn | Gọi DB · sửa state |
-| **Helper view** | `src/viewHelpers.js` | Filter/global dùng chung cho Nunjucks | Logic nghiệp vụ · SQL |
-| **Hạ tầng** | `src/db.js` | Kết nối SQL Server | Truy vấn nghiệp vụ |
-| **Cấu hình** | `src/config.js` | Hằng số cấu hình | Bất kỳ logic nào |
+| **Khởi tạo** | `bootstrap.php` | Nạp config, mở DB, nạp helper, dựng phiên | Logic nghiệp vụ · in HTML |
+| **Entry / Controller** | `public/*.php` | Đọc `$_GET`/`$_POST`, gọi service, gọi view | Viết SQL · dựng HTML bằng tay |
+| **Service** | `app/Services/` | Chuẩn hoá tham số, điều phối repository, trả mảng state | In HTML |
+| **Repository** | `app/Repositories/` | **Toàn bộ SQL** | In HTML · đọc `$_GET` |
+| **View** | `app/Views/**/*.php` | In HTML từ dữ liệu có sẵn | Gọi DB · sửa state |
+| **Helper view** | `app/Helpers/functions.php` | Hàm tiện ích dùng chung cho view | Logic nghiệp vụ · SQL |
+| **Hạ tầng** | `app/Support/Database.php` | Kết nối SQL Server | Truy vấn nghiệp vụ |
+| **Cấu hình** | `config/config.php` | Hằng số cấu hình | Bất kỳ logic nào |
 | **Asset** | `public/assets/` | CSS, JS, ảnh tĩnh | Nhúng biến từ server |
 | **Migration** | `database/` | Script SQL thay đổi schema | — |
 
-**Luồng phụ thuộc một chiều:** `server` → `routes` → `services` → `repositories` → `db`.
+**Luồng phụ thuộc một chiều:** `entry` → `services` → `repositories` → `Database`.
 View chỉ đọc dữ liệu. **Không lớp nào được gọi ngược lên lớp trên.**
 
-Chi tiết cây thư mục, danh sách phụ thuộc và các cạm bẫy kỹ thuật: [`js-architecture.md`](js-architecture.md).
+Chi tiết cây thư mục, cách chạy và các cạm bẫy kỹ thuật: [`php-architecture.md`](php-architecture.md).
 
 ## 1b. Quy tắc phân bổ file — BẮT BUỘC
 
@@ -39,11 +35,11 @@ Chi tiết cây thư mục, danh sách phụ thuộc và các cạm bẫy kỹ t
 
 | Cấm | Thay bằng |
 |---|---|
-| Viết câu SQL trong route hoặc template | Thêm hàm vào `src/repositories/<domain>.js` |
-| Dựng chuỗi HTML trong repository hoặc service | Trả dữ liệu về, để template in |
-| Đọc `req.query` / `req.cookies` trong repository hoặc template | Đọc ở route, truyền xuống qua tham số / object state |
-| Nhồi logic lọc, tính toán nghiệp vụ vào template | Đưa lên `src/services/<tên>.js` |
-| Định nghĩa hàm tiện ích ngay trong route hoặc template | Đưa vào `src/viewHelpers.js` |
+| Viết câu SQL trong entry point hoặc view | Thêm hàm vào `app/Repositories/<Domain>Repository.php` |
+| Dựng chuỗi HTML trong repository hoặc service | Trả dữ liệu về, để view in |
+| Đọc `$_GET` / `$_COOKIE` trong repository hoặc view | Đọc ở entry point, truyền xuống qua tham số / mảng state |
+| Nhồi logic lọc, tính toán nghiệp vụ vào view | Đưa lên `app/Services/<Tên>Service.php` |
+| Định nghĩa hàm tiện ích ngay trong entry point hoặc view | Đưa vào `app/Helpers/functions.php` |
 | Viết `<style>` hoặc `<script>` logic dài trong template | CSS → `public/assets/style.css`; JS → `public/assets/<tên>.js` |
 | Nhúng biến server vào giữa JavaScript | Truyền qua `data-*` attribute, JS đọc bằng `dataset` |
 
@@ -53,16 +49,17 @@ Trả lời câu hỏi "file này làm gì?" rồi tra bảng — **không tạo
 
 | File này làm gì? | Đặt ở | Đặt tên |
 |---|---|---|
-| Định tuyến một nhóm trang | `src/routes/` | `camelCase.js` |
-| Chứa SQL của một nhóm nghiệp vụ | `src/repositories/` | `camelCase.js` |
-| Gom state / điều phối cho một trang | `src/services/` | `camelCase.js` |
-| Là view chính của một trang | `src/templates/<domain>/` | `index.njk`, `show.njk` |
-| Là fragment dùng lại giữa trang và AJAX | `src/templates/<domain>/` | `panel.njk`, `<tên-khối>.njk` |
-| Là layout / macro dùng chung mọi trang | `src/templates/layouts/` | `base.njk`, `macros.njk` |
-| Là hàm tiện ích cho template | `src/viewHelpers.js` | — (thêm hàm, không tạo file mới) |
-| Là hạ tầng kỹ thuật (kết nối, log, cache) | `src/` | `camelCase.js` |
+| Là một trang (entry point) | `public/` | `kebab-case.php` |
+| Là endpoint JSON của trang danh sách | `public/` | `<tên-trang>_data.php` |
+| Chứa SQL của một nhóm nghiệp vụ | `app/Repositories/` | `<Domain>Repository.php` |
+| Gom state / điều phối cho một trang | `app/Services/` | `<Tên>QueryService.php` |
+| Là view chính của một trang | `app/Views/<domain>/` | `index.php`, `show.php` |
+| Là fragment dùng lại giữa trang và AJAX | `app/Views/<domain>/` | `panel.php`, `<tên_khối>.php` |
+| Là layout dùng chung mọi trang | `app/Views/layouts/` | `header.php`, `footer.php` |
+| Là hàm tiện ích cho view | `app/Helpers/functions.php` | — (thêm hàm, không tạo file mới) |
+| Là hạ tầng kỹ thuật (kết nối, log, cache) | `app/Support/` | `PascalCase.php` |
 | Là CSS / JS / ảnh cho trình duyệt | `public/assets/` | `kebab-case.css`, `kebab-case.js` |
-| Là cấu hình | `src/config.js` (mặc định) · `config/config.local.json` (credential) | — |
+| Là cấu hình | `config/config.php` (mặc định) · `config/config.local.json` (credential) | — |
 | Là script SQL thay đổi schema | `database/` | `YYYY-MM-DD_<mô-tả>.sql` |
 | Là tài liệu kế hoạch / quy tắc | `.claude/plans/` hoặc `.claude/rules/` | `kebab-case.md` |
 
@@ -71,7 +68,7 @@ một thư mục hay loại file mới là **quyết định kiến trúc**, kh�
 
 ### 1b.3 Khi một file phình to
 
-Khi thêm domain mới, **tạo repository riêng** — `src/repositories/department.js` — chứ không
+Khi thêm domain mới, **tạo repository riêng** — `app/Repositories/DepartmentRepository.php` — chứ không
 nhồi tiếp vào file cũ. Tách file cũ đang có thì xem mục "Vùng xám" ở
 [`project-scope.md`](project-scope.md).
 
@@ -79,12 +76,12 @@ nhồi tiếp vào file cũ. Tách file cũ đang có thì xem mục "Vùng xám
 
 ### 2.1 Tầng view chạy 100% JS
 
-- **Trang chủ không render dữ liệu.** Route trang chỉ trả vỏ panel rỗng (`index.njk`), không gọi
-  service. Dữ liệu do JS nạp qua endpoint `/data` ngay khi trang mở → chỉ có MỘT đường sinh HTML.
+- **Trang chủ không render dữ liệu.** Entry point chỉ in vỏ panel rỗng (`index.php` của domain),
+  không gọi service. Dữ liệu do JS nạp qua `*_data.php` ngay khi trang mở → chỉ MỘT đường sinh HTML.
 - Mọi tương tác (lọc, tìm kiếm, sắp xếp, phân trang, đổi số dòng/trang) đi qua `fetch()`.
   **Không full page reload.** Server đóng vai trò API trả JSON chứa HTML fragment.
 - **Event delegation trên `document`** — listener phải sống sót khi `innerHTML` bị thay.
-- **Không đụng vào `history`/URL.** Thanh địa chỉ luôn sạch (`/timesheet`); trạng thái lọc giữ
+- **Không đụng vào `history`/URL.** Thanh địa chỉ luôn sạch (`timesheet.php`); trạng thái lọc giữ
   trong bộ nhớ + `sessionStorage`. Đánh đổi đã chấp nhận (2026-08-20): mất Back-một-bước-lọc và
   mất URL chia sẻ được bộ lọc. Tham số có sẵn trên URL lúc vào trang vẫn được tôn trọng.
 - **Luôn có fallback:** `fetch` lỗi → `location.href` điều hướng thật.
@@ -103,24 +100,23 @@ nhồi tiếp vào file cũ. Tách file cũ đang có thì xem mục "Vùng xám
 Khi làm trang danh sách mới, tách 4 mảnh — **đừng viết lặp giữa trang chính và endpoint AJAX**:
 
 ```
-src/services/<tên>.js              → hàm resolve...() trả object state
-src/templates/<domain>/panel.njk   → fragment HTML, chỉ đọc dữ liệu được truyền vào
-src/templates/<domain>/index.njk   → vỏ #<domain>-panel rỗng + data-endpoint / data-page
-src/routes/<tên>.js                → route trang (chỉ vỏ) + route `/data` render panel qua app.locals.render
-public/assets/<tên>.js             → điều khiển AJAX, đọc cấu hình từ dataset
+app/Services/<Tên>QueryService.php  → hàm resolve...() trả mảng state
+app/Views/<domain>/panel.php        → fragment HTML, chỉ đọc dữ liệu được truyền vào
+app/Views/<domain>/index.php        → vỏ #<domain>-panel rỗng + data-endpoint / data-page
+public/<tên>.php                    → trang (chỉ vỏ)
+public/<tên>_data.php               → endpoint JSON, render panel qua renderToString()
 ```
 
 Trang danh sách mới nên dùng lại `public/assets/list-view.js` (điều khiển AJAX dùng chung, cấu hình
 qua `data-list-view` / `data-endpoint` / `data-page`) thay vì viết file JS riêng.
 
-Xem mẫu đang chạy: `src/services/employees.js` / `src/templates/employees/{index,panel}.njk` /
-`src/routes/employees.js` / `public/assets/list-view.js`.
+Xem mẫu đang chạy: `app/Services/EmployeesQueryService.php` / `app/Views/employees/{index,panel}.php` /
+`public/employees.php` + `public/employees_data.php` / `public/assets/list-view.js`.
 
 ### 2.4 Không mở rộng stack
 
-**Không thêm** npm package hay build step, trừ khi được duyệt tường minh. Dự án hiện có
-**6 phụ thuộc trực tiếp** (xem [`js-architecture.md`](js-architecture.md) mục 3) và không có
-bước build — `npm install && npm start` là chạy.
+**Không thêm** composer package, thư viện JS hay build step, trừ khi được duyệt tường minh. Dự án
+**không có phụ thuộc ngoài nào** — tải về, trỏ web root vào `public/` là chạy.
 
 ## 3. Git Flow
 
@@ -156,7 +152,7 @@ Ví dụ: `fix: sửa lệch 1 dòng khi auto-fit số dòng/trang`.
 ### 3.3 Luật
 
 1. **Không commit thẳng vào `main`.** Tạo nhánh, merge sau khi tự review.
-2. **Không commit** `config/config.local.json`, file `*.log`, `node_modules/`, hay bất kỳ credential nào.
+2. **Không commit** `config/config.local.json`, file `*.log`, `/storage/`, hay bất kỳ credential nào.
 3. **Không commit** khi checklist kiểm thử tay ở
    [`plans/phase1-core-features.md`](../plans/phase1-core-features.md) mục 5 chưa chạy
    (với thay đổi chạm vào trang danh sách).

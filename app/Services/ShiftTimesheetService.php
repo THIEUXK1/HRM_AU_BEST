@@ -711,27 +711,6 @@ function summarizeShiftCells(array $cells): array
 }
 
 /**
- * Công tắc "chuẩn hoá trần giờ tuần" có đang bật không.
- *
- * Công tắc nằm ở layout nên là lựa chọn của cả hệ thống, không của riêng trang: giữ trong cookie
- * giống 'pp', mọi trang và mọi endpoint AJAX đọc cùng một chỗ. Chưa từng chọn thì theo mặc định
- * ở config — vì vậy phải ghi cookie '0' khi TẮT, xoá cookie sẽ quay về mặc định (đang là bật).
- */
-function isNormalized(): bool
-{
-    $saved = $_COOKIE['norm'] ?? null;
-
-    if ($saved === '1') {
-        return true;
-    }
-    if ($saved === '0') {
-        return false;
-    }
-
-    return (bool) ($GLOBALS['config']['app']['normalize_default'] ?? true);
-}
-
-/**
  * State cho các trang bảng công có tính ca.
  * Bổ sung vào state của resolveTimesheetListing():
  *   hasShift — kỳ này có phân ca hay không

@@ -17,9 +17,9 @@
 
     var endpoint = panel.dataset.endpoint;
     var pageUrl  = panel.dataset.page;
-    // Đường dẫn trang đăng nhập khác nhau giữa hai bản (/login của bản Node, login.php của bản
-    // PHP) -> để template khai báo, mặc định giữ nguyên đường cũ cho bản Node.
-    var loginUrl = panel.dataset.loginUrl || '/login';
+    // Trang đăng nhập do template khai báo; mọi trang danh sách đều in data-login-url nên nhánh
+    // mặc định chỉ là lưới an toàn.
+    var loginUrl = panel.dataset.loginUrl || 'login.php';
 
     var qTimer = null;
     var resizeTimer = null;
